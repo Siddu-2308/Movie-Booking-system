@@ -1,0 +1,7 @@
+/build/
+/build-*/
+/cmake-build-*/
+/.env
+/.env.*
+!/.env.example
+/compile_commands.json
