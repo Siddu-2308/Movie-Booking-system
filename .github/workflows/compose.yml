@@ -1,0 +1,38 @@
+name: Compose smoke tests
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - file: compose.yaml
+            movies: 6
+          - file: compose.production.yaml
+            movies: 0
+    env:
+      COMPOSE_FILE: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate temporary database passwords
+        run: |
+          for key in MYSQL_ROOT_PASSWORD TICKET_DB_PASSWORD; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+      - run: docker compose up --build --wait --wait-timeout 180
+      - name: Check frontend and database-backed API through Nginx
+        run: |
+          url=http://127.0.0.1:8080
+          curl -fsS --retry 5 --retry-connrefused "$url/" | grep 'id="root"'
+          curl -fsS "$url/api/health"
+          curl -fsS "$url/api/movies" | jq -e 'type == "array" and length == ${{ matrix.movies }}'
+      - if: failure()
+        run: docker compose logs --tail 100
