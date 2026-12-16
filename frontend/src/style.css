@@ -108,7 +108,6 @@ label {
 [role="alert"] {
   color: #ff9892;
 }
-header,
 .panel,
 .stub {
   background: var(--surface);
@@ -141,6 +140,9 @@ dialog::backdrop {
 }
 
 /* Navigation and catalogue */
+header {
+  background: #15365b;
+}
 header,
 .filters,
 .card,
