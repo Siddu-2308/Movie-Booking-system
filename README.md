@@ -63,7 +63,7 @@ flowchart LR
 
 [Upgrade plan](WEB_UPGRADE_PLAN.md) · [Transaction design](docs/architecture.md) · [REST contract](docs/api.md) · [Deployment](docs/deployment.md)
 
-The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. Checkout computes the amount in MySQL, compares it with the displayed total and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. Six fictional titles have original generated artwork. Admins can edit each synopsis and select one of the six bundled designs or a text-only listing under Movies → details.
+The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. Checkout computes the amount in MySQL, compares it with the displayed total and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. The sample catalogue lists six Hollywood films without posters. Venues, screening times and language options are examples. Admins can edit each synopsis under Movies → details.
 
 ### ER diagram and schema
 

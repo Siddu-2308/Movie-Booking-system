@@ -1,24 +1,6 @@
 import React, { useState } from "react";
 import { money, day, unique, Select } from "./shared";
 
-// The six sample posters share one image arranged in three columns and two rows.
-function Poster({ artwork }) {
-  if (!Number(artwork)) return null;
-  const index = Number(artwork) - 1;
-  const left = ["9%", "50%", "91%"][index % 3];
-  const top = index < 3 ? "0%" : "100%";
-  return (
-    <div
-      aria-hidden
-      className="poster"
-      style={{
-        backgroundImage: "url(./posters.webp)",
-        backgroundPosition: left + " " + top,
-      }}
-    />
-  );
-}
-
 function genres(movie) {
   return movie.genres.split(", ");
 }
@@ -67,7 +49,6 @@ export function Home({ movies, shows, query, city }) {
           .map((show) => show.language);
         return (
           <a key={movie.id} className="card" href={"#movie/" + movie.id}>
-            <Poster artwork={movie.artwork} />
             <div>
               <h2>{movie.title}</h2>
               <p>

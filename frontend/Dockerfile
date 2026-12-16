@@ -4,7 +4,6 @@ COPY package*.json ./
 RUN npm ci
 COPY index.html vite.config.js ./
 COPY src src
-COPY public public
 RUN npm run build
 
 FROM nginx:alpine

@@ -50,7 +50,7 @@ POST /admin/{operation} passes string arguments to the CLI service. Example body
 | Operation | Ordered args |
 | --- | --- |
 | movie, genre, language | title and minutes / genre name / code and language name |
-| details | movie ID, synopsis, artwork number (0 for typography or 1–6 for bundled posters) |
+| details | movie ID, synopsis, legacy artwork number (the text-only UI sends 0) |
 | tag, version | movie ID and genre ID / movie ID and language code |
 | city | name, region, IANA zone |
 | theatre | city ID, name, address |

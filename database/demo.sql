@@ -3,7 +3,7 @@ USE movie_ticket_booking;
 SET SESSION time_zone = '+00:00';
 START TRANSACTION;
 INSERT INTO movies(movie_id,title,runtime_minutes) VALUES
- (3,'April in Bloom',118),(4,'Redline',109),(5,'Little Ember',92),(6,'The Sixth Door',114);
+ (3,'La La Land',128),(4,'John Wick',101),(5,'Toy Story',81),(6,'The Conjuring',112);
 INSERT INTO genres(genre_id,name) VALUES (4,'Romance'),(5,'Action'),(6,'Animation'),(7,'Sci-Fi'),(8,'Horror');
 INSERT INTO movie_genres VALUES (2,7),(3,4),(4,5),(5,6),(6,8);
 INSERT INTO movie_languages VALUES (3,'ta'),(4,'ml'),(5,'en'),(6,'ml');
@@ -48,11 +48,11 @@ SELECT booking_id,show_id,seat_id FROM booking_seats JOIN shows USING(show_id) W
 INSERT INTO payments(booking_id,amount,captured_at)
 SELECT booking_id,SUM(price_paid),UTC_TIMESTAMP(6) FROM booking_seats JOIN shows USING(show_id)
 WHERE screen_id IN (3,4) GROUP BY booking_id;
-INSERT INTO movie_details(movie_id,synopsis,artwork) VALUES
- (1,'A lost map draws a cartographer into the Western Ghats, where the monsoon is about to erase the last trail home.',1),
- (2,'A lone astronaut receives a transmission from a planet that went silent decades ago.',2),
- (3,'Two childhood friends find a second chance in a garden about to disappear.',3),
- (4,'A getaway driver has one night to cross the city and settle an old debt.',4),
- (5,'A curious fox sets out to bring moonlight back to a sleeping forest.',5),
- (6,'An archivist returns to her ancestral palace and discovers a room missing from every plan.',6);
+INSERT INTO movie_details(movie_id,synopsis) VALUES
+ (1,'After a shipwreck, a teenager shares a lifeboat with a Bengal tiger as they drift across the Pacific.'),
+ (2,'A team of thieves enters a business heir''s dreams to plant an idea.'),
+ (3,'An aspiring actress and a jazz pianist fall in love while pursuing their careers in Los Angeles.'),
+ (4,'A retired hitman returns to the criminal underworld after a violent break-in.'),
+ (5,'A cowboy doll and a new space ranger must work together to find their way back to their owner.'),
+ (6,'Paranormal investigators visit a Rhode Island farmhouse where a family reports disturbing events.');
 COMMIT;

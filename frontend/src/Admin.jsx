@@ -20,7 +20,7 @@ const sections = {
 const commands = {
   Movies: {
     movie: "Title|Minutes",
-    details: "Movie ID|Synopsis|Artwork (0–6)",
+    details: "Movie ID|Synopsis",
     genre: "Genre name",
     language: "Code|Language name",
     tag: "Movie ID|Genre ID",
@@ -56,6 +56,8 @@ function Manage({ section, notify }) {
     e.preventDefault();
     const form = e.currentTarget,
       args = Array.from(new FormData(form).values()).map((x) => x.trim());
+    // The API uses zero for a text-only listing.
+    if (action === "details") args.push("0");
     if (action === "schedule") args[3] = args[3].replace("T", " ") + ":00";
     if (action === "retire" && section === "Movies") args.unshift("movie");
     if (

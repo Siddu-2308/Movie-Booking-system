@@ -20,7 +20,7 @@ for user in (a,b,admin):
 sql("UPDATE users SET role='admin' WHERE email='test2@test.invalid'")
 cli('login',a,password='wrong',error='Invalid credentials')
 cli('movie',a,'Test',100,error='admin required')
-assert 'Monsoon' in cli('browse','Palakkad','Drama','ml')
+assert 'Life of Pi' in cli('browse','Palakkad','Drama','ml')
 assert not cli('browse','Palakkad','Drama','ta')
 assert 'free' in cli('seats',1)
 assert cli('report',admin,'theatre','2000-01-01','2099-01-01',0).splitlines()[0].split()==['1','2','600.00','200.00','400.00','2','8','25.00']

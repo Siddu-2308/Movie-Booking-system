@@ -26,7 +26,7 @@ The executable schema is in [schema.sql](../database/schema.sql). All tables use
 | Table | Columns and constraints |
 | --- | --- |
 | web_sessions | digest BINARY(32) PK, user_id FK → users with cascade on deletion, expires_at DATETIME with expiry index. The raw token stays in the HTTP cookie. |
-| movie_details | movie_id PK and FK → movies with cascade on deletion, synopsis VARCHAR(512), nullable artwork from 1 through 6. NULL selects a typographic poster. |
+| movie_details | movie_id PK and FK → movies with cascade on deletion, synopsis VARCHAR(512), nullable artwork from 1 through 6. The text-only catalogue leaves artwork NULL. |
 
 ## Integrity rules
 

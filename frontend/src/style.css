@@ -181,13 +181,6 @@ nav {
   margin-left: auto;
   white-space: nowrap;
 }
-.poster {
-  flex: none;
-  width: 56px;
-  height: 80px;
-  background-size: auto 200%;
-  border-radius: 3px;
-}
 .slot,
 .stub {
   justify-content: space-between;

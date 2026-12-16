@@ -1,7 +1,7 @@
 USE movie_ticket_booking;
 SET SESSION time_zone = '+00:00';
 
--- Load once into an empty schema. Labels and titles are fictional.
+-- Load once into an empty schema. Venues, language options and screening times are illustrative.
 START TRANSACTION;
 SET @demo_now = UTC_TIMESTAMP(6);
 SET @first_start = DATE(@demo_now) + INTERVAL 2 DAY + INTERVAL 12 HOUR;
@@ -19,7 +19,7 @@ INSERT INTO seats (seat_id, screen_id, row_label, seat_number) VALUES
     (5, 2, 'A', 1), (6, 2, 'A', 2), (7, 2, 'B', 1), (8, 2, 'B', 2);
 
 INSERT INTO movies (movie_id, title, runtime_minutes) VALUES
-    (1, 'The Monsoon Map', 120), (2, 'Signal at Dawn', 105);
+    (1, 'Life of Pi', 127), (2, 'Inception', 148);
 INSERT INTO genres (genre_id, name) VALUES (1, 'Adventure'), (2, 'Drama'), (3, 'Mystery');
 INSERT INTO movie_genres (movie_id, genre_id) VALUES (1, 1), (1, 2), (2, 3);
 INSERT INTO languages (language_code, name) VALUES
@@ -28,9 +28,9 @@ INSERT INTO movie_languages (movie_id, language_code) VALUES
     (1, 'ml'), (1, 'ta'), (2, 'en');
 
 INSERT INTO shows (show_id, movie_id, language_code, screen_id, starts_at, ends_at) VALUES
-    (1, 1, 'ml', 1, @first_start, @first_start + INTERVAL 120 MINUTE),
-    (2, 1, 'ta', 2, @first_start, @first_start + INTERVAL 120 MINUTE),
-    (3, 2, 'en', 1, @first_start + INTERVAL 3 HOUR, @first_start + INTERVAL 285 MINUTE);
+    (1, 1, 'ml', 1, @first_start, @first_start + INTERVAL 127 MINUTE),
+    (2, 1, 'ta', 2, @first_start, @first_start + INTERVAL 127 MINUTE),
+    (3, 2, 'en', 1, @first_start + INTERVAL 3 HOUR, @first_start + INTERVAL 328 MINUTE);
 INSERT INTO show_seats (show_id, seat_id, price)
 SELECT sh.show_id, s.seat_id, CASE WHEN s.row_label = 'A' THEN 200.00 ELSE 250.00 END
 FROM shows AS sh JOIN seats AS s ON s.screen_id = sh.screen_id
