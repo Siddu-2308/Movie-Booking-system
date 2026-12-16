@@ -1,0 +1,42 @@
+#include "db.hpp"
+#include <mysql_driver.h>
+#include <cppconn/prepared_statement.h>
+#include <cppconn/resultset_metadata.h>
+#include <cstdlib>
+
+static string env(const char* name, string fallback="") {
+    auto value = std::getenv(name);
+    return value ? value : fallback;
+}
+
+DB::DB(): conn(sql::mysql::get_mysql_driver_instance()->connect(
+    env("TICKET_DB_URL","tcp://127.0.0.1:3306"),env("TICKET_DB_USER","tickets"),
+    env("TICKET_DB_PASSWORD"))) {
+    conn->setSchema("movie_ticket_booking");
+    conn->setTransactionIsolation(sql::TRANSACTION_READ_COMMITTED);
+    run("SET time_zone='+00:00'");
+    run("SET innodb_lock_wait_timeout=2");
+}
+
+static auto prepare(DB& db, const string& sql, const Row& args) {
+    std::unique_ptr<sql::PreparedStatement> stmt(db.conn->prepareStatement(sql));
+    for (size_t i=0;i<args.size();++i) stmt->setString(i+1,args[i]);
+    return stmt;
+}
+
+int DB::run(const string& sql, const Row& args) {
+    return prepare(*this,sql,args)->executeUpdate();
+}
+
+Rows DB::query(const string& sql, const Row& args) {
+    auto stmt = prepare(*this,sql,args);
+    std::unique_ptr<sql::ResultSet> result(stmt->executeQuery());
+    Rows rows;
+    auto count = result->getMetaData()->getColumnCount();
+    while (result->next()) {
+        Row row;
+        for (unsigned i=1;i<=count;++i) row.push_back(result->getString(i).asStdString());
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}

@@ -13,12 +13,14 @@
 | MySQL | Client and server binaries report 8.4.13. A local socket connection reached MySQL, which rejected the current OS username without a password. Authenticated server settings are pending. |
 | Build and development libraries | CMake, Connector/C++ development package and libsodium headers were absent. A libsodium runtime is installed and the Ubuntu package index has candidates for the missing packages. |
 
-## Pending milestones
+## Verified milestones
 
 - [x] Loaded the InnoDB schema and sample data and ran all five practice queries on an isolated MySQL 8.4.13 instance.
 - [x] Passed five fixture assertions and ten rejection checks covering uniqueness, foreign keys, CHECK constraints and cross-table triggers.
-- [ ] Build the modular C++ backend and customer/admin CLI.
-- [ ] Implement and test booking, cancellation, simulated payment and concurrency.
-- [ ] Measure query plans and complete reporting, portfolio documentation and interview Q&As.
+- [x] Build the modular C++ backend and customer/admin CLI.
+- [x] Implement and test booking, cancellation, simulated payment and concurrency.
+- [x] Measure query plans and complete reporting, portfolio documentation and interview Q&As.
 
-The isolated instance verified the SQL milestone independently of the existing Workbench connection. No C++ application build or concurrent booking test was run in this milestone.
+On 2026-12-16, `./build-all.sh` built the C++17 Release CLI and passed the integration suite on a fresh MySQL 8.4 instance. Two customers raced for one seat. One succeeded and the other received a seat conflict. The database contained one matching ticket, assignment and payment. Cancellation preserved the original price and allowed resale.
+
+With 10,000 historical screenings added, EXPLAIN ANALYZE showed a table scan of 10,004 rows when ignoring show_period. The index range scan read four rows for the same four upcoming screenings. See [the comparison query](tests/plans.sql) and [portfolio](docs/portfolio.md).
