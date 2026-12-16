@@ -10,7 +10,7 @@
 | Show administration | Admins schedule shows without overlaps on a screen, initialize sellable inventory and configure prices. Historical ticket prices remain fixed. |
 | Reporting | Admins can report booking counts, gross sales, refunds, net revenue and occupancy by theatre or show over a date range. |
 
-The initial CLI uses INR, full-booking cancellation before showtime, one simulated payment per successful booking, immediate confirmation and a single language label per scheduled screening. A movie can have several language versions and genres. Interpret local showtimes using the city's IANA time zone and persist UTC. Reservation holds, show cancellation, a web interface and real payment gateways are deferred.
+The initial CLI uses INR, full-booking cancellation before showtime, one simulated payment per successful booking, immediate confirmation and a single language label per scheduled screening. A movie can have several language versions and genres. Interpret local showtimes using the city's IANA time zone and persist UTC. The [web upgrade](../WEB_UPGRADE_PLAN.md) adds a second interface. Reservation holds, cancellation of entire screenings and real payment gateways remain deferred.
 
 ## Four-week plan
 

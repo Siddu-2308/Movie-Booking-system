@@ -91,10 +91,16 @@ static Rows admin(DB& db,const string& cmd,const Row& a) {
         {"seat","seats(screen_id,row_label,seat_number) VALUES(?,?,?)"},
         {"genre","genres(name) VALUES(?)"},{"language","languages VALUES(?,?)"},
         {"tag","movie_genres VALUES(?,?)"},{"version","movie_languages VALUES(?,?)"}};
-    if(cmd=="list" && a.size()==1) {
+    if(cmd=="list" && (a.size()==1 || a.size()==2)) {
         static const std::set<string> allowed{"cities","theatres","screens","seats","movies","languages","genres","movie_genres","movie_languages","shows"};
         require(allowed.count(a[0]),"Unknown table");
-        return db.query("SELECT * FROM "+a[0]);
+        if(a.size()==1) return db.query("SELECT * FROM "+a[0]);
+        // A lookahead row tells the dashboard when to disable the next page.
+        auto page=std::stoull(id(a[1]));
+        require(page<=1000000,"Page out of range");
+        string order=a[0]=="movie_genres" || a[0]=="movie_languages" ? "1 DESC,2" : "1 DESC";
+        return db.query("SELECT * FROM "+a[0]+" ORDER BY "+order+" LIMIT 21 OFFSET ?",
+                        {std::to_string((page-1)*20)});
     }
     if(cmd=="schedule") return schedule(db,a);
     if(cmd=="report" && a.size()==4) {
@@ -169,7 +175,15 @@ Rows execute(DB& db,const string& cmd,const Row& args,const string& password) {
     require(users.size()==1 && crypto_pwhash_str_verify(users[0][1].c_str(),password.data(),password.size())==0,"Invalid credentials");
     auto user=users[0][0],role=users[0][2];
     if(cmd=="login" && a.empty()) return {{"Authenticated",role}};
-    if(role=="admin") return admin(db,cmd,a);
+    return dispatch(db,user,role,cmd,a);
+}
+
+Rows dispatch(DB& db,const string& user,const string& role,const string& cmd,const Row& a) {
+    if(role=="admin") {
+        if(cmd=="cancel" && a.size()==1)
+            return cancel(db,db.scalar("SELECT user_id FROM bookings WHERE booking_id=?",{id(a[0])}),a[0]);
+        return admin(db,cmd,a);
+    }
     if(cmd=="book" || cmd=="decline") return book(db,user,a,cmd=="decline");
     if(cmd=="cancel" && a.size()==1) return cancel(db,user,a[0]);
     if(cmd=="history" && a.empty())

@@ -24,3 +24,11 @@
 On 2026-12-16, `./build-all.sh` built the C++17 Release CLI and passed the integration suite on a fresh MySQL 8.4 instance. Two customers raced for one seat. One succeeded and the other received a seat conflict. The database contained one matching ticket, assignment and payment. Cancellation preserved the original price and allowed resale.
 
 With 10,000 historical screenings added, EXPLAIN ANALYZE showed a table scan of 10,004 rows when ignoring show_period. The index range scan read four rows for the same four upcoming screenings. See [the comparison query](tests/plans.sql) and [portfolio](docs/portfolio.md).
+
+## Web upgrade verification · 2026-12-16
+
+- A fresh Release CMake build fetched the pinned Crow archive and built both C++ executables. The independent CLI build and regression suite passed in 7.71 seconds.
+- The Vite production build passed. The combined CTest integration run passed in 21.06 seconds with MySQL 8.4.13, a restricted application user, Crow, a local Nginx 1.28.3 process proxying the production assets and Playwright Chromium. The test server and database were temporary. No migration was applied to the user's persistent database.
+- Independent HTTP clients received 201 and 409 for the same seat. The test checked a single paid assignment, owner-only access, cancellation, refund, price-change rollback, occupancy and restored availability. It also verified session expiry, revocation, role changes, header enforcement, invalid fields, admin cancellation, movie details and table pagination.
+- Browser coverage included mobile and desktop views, search, genre filtering, movie details, two-seat selection, registration, confirmation, history, cancellation, profile, login, dashboard charts, movie creation, venue and schedule lists, and booking search. Screenshots are in docs/screenshots.
+- Compose 2.40.3 validated both configurations. Production rejects missing passwords, omits seed scripts and leaves database and API ports unpublished. There was no Docker Engine or daemon socket on this host. Image builds, Compose startup and public HTTPS deployment remain unverified. See [deployment](docs/deployment.md).

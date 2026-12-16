@@ -21,6 +21,13 @@ The executable schema is in [schema.sql](../database/schema.sql). All tables use
 | active_seat_assignments | show_id, seat_id, booking_id. PK (show_id, seat_id), composite FK (booking_id, show_id, seat_id) → booking_seats. |
 | payments | booking_id PK and FK → bookings, amount DECIMAL(15,2) CHECK amount >= 0, captured_at, refunded_at nullable CHECK refunded_at IS NULL OR refunded_at >= captured_at. A non-null refund timestamp records a full simulated refund. |
 
+[Web migration](../database/web.sql) adds two optional relations without changing any original column.
+
+| Table | Columns and constraints |
+| --- | --- |
+| web_sessions | digest BINARY(32) PK, user_id FK → users with cascade on deletion, expires_at DATETIME with expiry index. The raw token stays in the HTTP cookie. |
+| movie_details | movie_id PK and FK → movies with cascade on deletion, synopsis VARCHAR(512), nullable artwork from 1 through 6. NULL selects a typographic poster. |
+
 ## Integrity rules
 
 - Use RESTRICT for referenced parent deletion and key updates. Retire catalogue records that have references. Remove unreferenced junction rows explicitly when deleting an unused movie. Keep seat labels stable after inventory references exist.

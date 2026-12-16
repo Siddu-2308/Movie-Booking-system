@@ -2,6 +2,8 @@
 
 ```mermaid
 erDiagram
+    USERS ||--o{ WEB_SESSIONS : authenticates
+    MOVIES ||--o| MOVIE_DETAILS : describes
     CITIES ||--o{ THEATRES : contains
     THEATRES ||--o{ SCREENS : contains
     SCREENS ||--o{ SEATS : contains

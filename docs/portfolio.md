@@ -2,7 +2,7 @@
 
 ## Resume entry
 
-Built a C++17 and MySQL movie booking CLI with Argon2id login, role-based catalogue management, atomic multi-seat checkout, simulated full refunds and theatre-level revenue and occupancy reports. Designed independent-connection tests for seat contention and rollback.
+Built a React cinema booking app and CLI backed by a shared C++17 service, Crow REST API and MySQL with Argon2id login, role-based catalogue management, atomic multi-seat checkout, simulated full refunds and theatre-level revenue and occupancy reports. Verified concurrent HTTP checkout and rollback with independent clients, SQL assertions and Playwright browser tests.
 
 ## Interview practice
 

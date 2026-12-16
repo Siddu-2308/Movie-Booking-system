@@ -1,6 +1,8 @@
 # Architecture and transactions
 
-The CLI handles input and presentation. Services enforce authorization and own transaction boundaries. Repositories run prepared statements on the service's connection. Infrastructure wraps Connector/C++ connections, statements and result sets in RAII resources and uses a transaction guard to roll back unfinished work. Keep service interfaces independent of the terminal. Bind inputs, whitelist dynamic SQL identifiers, and grant the application database account only its required privileges.
+The CLI and Crow share a CMake library named booking. The CLI calls execute after reading a password. The HTTP adapter validates the request, looks up a session and invokes dispatch with the user ID and role fetched from MySQL. Catalogue and digital ticket queries live in the HTTP adapter because the browser needs additional fields. Both callers use transact in src/transaction.hpp around the full operation. One request owns one Connector/C++ connection, with no transaction state shared between Crow workers. Synchronous calls bound database concurrency to the worker count.
+
+React sends same-origin JSON through Nginx or the Vite development proxy. The API accepts custom-header POSTs and does not enable CORS. Browser credentials are HttpOnly cookies. A secure production cookie requires HTTPS. Session rotation and expiry are described in [the API reference](api.md). Admins can refund an upcoming booking through the same cancellation path after a server-side role check and lookup of its owner.
 
 ## Booking
 
@@ -22,6 +24,6 @@ For MySQL deadlocks (1213) and lock wait timeouts (1205), roll back explicitly a
 
 Lock the screen row exclusively before checking for overlapping shows, creating a show or changing its layout. Two intervals overlap when the existing start is before the proposed end and the existing end is after the proposed start. Insert the show and populate inventory in one transaction. Existing shows keep their inventory. Treat show identity, screen and scheduled times as immutable. Changing prices for unsold inventory requires the exclusive show lock.
 
-## Planned integration verification
+## Integration verification
 
 Start two workers on independent connections at a shared start gate. Let both request the same seat and assert one confirmation, one seat-unavailable result, one active assignment, one historical ticket and one captured payment. Use a dedicated test database and surface worker exceptions. Also test a mixed request containing a preoccupied seat, simulated payment decline and cancellation followed by resale. Verify persisted rows after each scenario. Add a controlled lock contention case to exercise the retry path.

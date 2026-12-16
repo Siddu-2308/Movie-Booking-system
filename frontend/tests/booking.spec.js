@@ -1,0 +1,86 @@
+import { test, expect } from "@playwright/test";
+test("desktop checkout and admin reports, mobile catalogue", async ({
+  page,
+}) => {
+  const click = (name) => page.getByText(name, { exact: true }).first().click();
+  const capture = async (name) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForLoadState("networkidle");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    if (process.env.CAPTURE)
+      await page.screenshot({
+        path: "../docs/screenshots/" + name + ".jpg",
+        quality: 86,
+        fullPage: true,
+      });
+  };
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(page.locator(".card")).toHaveCount(6);
+  await capture("home");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("mobile");
+  await page.getByPlaceholder("Search movies").fill("monsoon");
+  await expect(page.locator(".card")).toHaveCount(1);
+  await page.getByPlaceholder("Search movies").clear();
+  await page.getByLabel("All genres").selectOption("Romance");
+  await expect(page.locator(".card")).toHaveCount(1);
+  await page.getByLabel("All genres").selectOption("");
+  await click("More info");
+  await expect(page.getByText(/A lost map/)).toBeVisible();
+  await page.goBack();
+  await click("Book tickets");
+  await page.locator(".slot").first().click();
+  await page.getByRole("button", { name: /^A1 / }).click();
+  await page.getByRole("button", { name: /^A2 / }).click();
+  await capture("mobile-seats");
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await capture("seats");
+  await page.getByText(/Sign in to book/).click();
+  await click("Create account");
+  await page.getByLabel("Email").fill("browser@example.test");
+  await page.getByLabel("Password").fill("test-browser-pass");
+  await click("Register");
+  await page.getByText(/Confirm booking/).click();
+  await expect(page.getByText("Your digital ticket")).toBeVisible();
+  await expect(page.getByText(/A1, A2/)).toBeVisible();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await capture("ticket");
+  await click("All tickets");
+  page.on("dialog", (d) => d.accept());
+  await click("Cancel ticket");
+  await expect(page.getByText(/Refunded ·/)).toBeVisible();
+  await page.getByLabel("My profile").click();
+  await click("Sign out");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Email").fill("admin@demo.test");
+  await page.getByLabel("Password").fill("CinemaDemo42!");
+  await click("Continue");
+  await page.locator(".bar").first().click();
+  await page.getByRole("button", { name: "Occupancy" }).click();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await capture("admin");
+  await page.getByRole("button", { name: "Movies" }).click();
+  await page.getByLabel("Title").fill("First Light");
+  await page.getByLabel("Minutes").fill("90");
+  await click("Apply");
+  await expect(page.getByRole("cell", { name: "First Light" })).toBeVisible();
+  await click("Venues");
+  await expect(
+    page.getByRole("cell", { name: "Riverstone Cinema" }),
+  ).toBeVisible();
+  await click("Shows");
+  await expect(page.getByText("Start UTC")).toBeVisible();
+  await page.getByRole("button", { name: "Bookings" }).click();
+  await expect(page.getByText("browser@example.test")).toBeVisible();
+  await page
+    .getByPlaceholder("Search by email, movie or booking ID")
+    .fill("customer@demo.test");
+  await expect(page.locator(".stub")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

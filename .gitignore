@@ -5,3 +5,8 @@
 /.env.*
 !/.env.example
 /compile_commands.json
+
+node_modules/
+dist/
+playwright-report/
+test-results/

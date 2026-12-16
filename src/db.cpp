@@ -9,12 +9,18 @@ static string env(const char* name, string fallback="") {
     return value ? value : fallback;
 }
 
-DB::DB(): conn(sql::mysql::get_mysql_driver_instance()->connect(
+static sql::Driver* driver() {
+    static auto instance=sql::mysql::get_mysql_driver_instance();
+    return instance;
+}
+
+DB::DB(): conn(driver()->connect(
     env("TICKET_DB_URL","tcp://127.0.0.1:3306"),env("TICKET_DB_USER","tickets"),
     env("TICKET_DB_PASSWORD"))) {
     conn->setSchema("movie_ticket_booking");
     conn->setTransactionIsolation(sql::TRANSACTION_READ_COMMITTED);
     run("SET time_zone='+00:00'");
+    run("SET SESSION group_concat_max_len=65536");
     run("SET innodb_lock_wait_timeout=2");
 }
 
