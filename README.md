@@ -4,6 +4,20 @@ A cinema booking application with two interfaces to the same C++17 service. Reac
 
 [Try the browser demo](https://siddu-2308.github.io/Movie-Booking-system/). It uses sample data and keeps tickets in the current tab. Run the full app locally to test accounts, admin tools and concurrent bookings.
 
+[Read the code walkthrough](CODE_WALKTHROUGH.md) · [Practice 50 interview questions](CODE_WALKTHROUGH.md#50-interview-questions)
+
+## Verified capabilities
+
+| Area | What the full application does | How it was checked |
+| --- | --- | --- |
+| Accounts | Registers customers, verifies Argon2id hashes, rotates session tokens and checks current roles. | Wrong passwords, revoked cookies, expired sessions and admin demotion in the CLI and HTTP tests. |
+| Checkout | Books multiple seats in one transaction. The web API accepts 1–12 seat IDs and checks the quote when supplied. | Two clients raced for one seat and then for a pair in reverse order. A stale two-seat quote left all four sale table counts unchanged. |
+| Cancellation | Owners and admins can cancel an upcoming booking in full. The original tickets remain after a refund. | Unauthorized and repeated cancellations, seat resale, preserved prices and occupancy changes. |
+| Administration | Creates catalogue entries, schedules shows, reprices free seats and reports sales and occupancy. | A partial overlap was rejected. SQL assertions checked totals. Chromium exercised the dashboard and movie creation. |
+| Browser | Searches, filters, selects seats, displays tickets and handles cancellation. | Chromium ran against both Vite and the production build served by a local Nginx process. |
+
+[Docker smoke tests](https://github.com/Siddu-2308/Movie-Booking-system/actions/runs/49807302567) built and started both configurations on isolated runners. The demo returned six movies and production returned zero. These checks cover startup and basic responses. Public HTTPS hosting of the full backend, real payment processing and production load testing are outside this verification.
+
 ![BookMovie desktop catalogue](docs/screenshots/home.jpg)
 
 ## Start locally
@@ -63,7 +77,7 @@ flowchart LR
 
 [Upgrade plan](WEB_UPGRADE_PLAN.md) · [Transaction design](docs/architecture.md) · [REST contract](docs/api.md) · [Deployment](docs/deployment.md)
 
-The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. Checkout computes the amount in MySQL, compares it with the displayed total and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. The sample catalogue lists six Hollywood films with [original film posters](docs/posters.md). Venues, screening times and language options are examples. Admins can edit each synopsis under Movies → details.
+The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. MySQL calculates the payment amount. The HTTP adapter compares it with the browser quote before committing and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. The sample catalogue lists six Hollywood films with [original film posters](docs/posters.md). Venues, screening times and language options are examples. Admins can edit each synopsis under Movies → details.
 
 ### ER diagram and schema
 
@@ -92,7 +106,7 @@ erDiagram
 
 - [Base DDL](database/schema.sql) defines the original 16 tables, foreign keys, checks and immutability triggers. [Web migration](database/web.sql) adds session digests, expiry and optional movie details. See the [column reference](docs/relational_schema.md) and [normalization tradeoffs](docs/normalization.md).
 - [Reports](database/reports.sql) aggregate payments separately from inventory. Gross includes refunded sales. Net subtracts refunds. Occupancy divides active assignments by capacity across the selected screenings.
-- [CLI seed](database/seed.sql) preserves the original fixtures. [Development extension](database/demo.sql) adds screens, listings, accounts and paid seat assignments. [Practice queries](database/queries.sql) illustrate joins and grouping.
+- [CLI seed](database/seed.sql) creates a small repeatable test dataset. [Development extension](database/demo.sql) adds screens, listings, accounts and paid seat assignments. [Practice queries](database/queries.sql) illustrate joins and grouping.
 
 ## REST overview
 
@@ -140,7 +154,7 @@ Run `ctest --test-dir build-web -V` to reproduce [the HTTP race](tests/http_test
 | One 201 and one 409 Seat unavailable | Sold | ₹400 | ₹0 | ₹400 | 50% |
 | Winner cancels | Free | ₹400 | ₹200 | ₹200 | 25% |
 
-The CLI suite covers rollback on simulated decline, resale, historical prices and a forced lock timeout. [EXPLAIN ANALYZE](tests/plans.sql) read 4 upcoming rows through show_period versus 10,004 rows in the table scan. [Playwright](frontend/tests/booking.spec.js) exercised mobile search, checkout, profile, cancellation and the admin dashboard on Chromium. See [verification notes](PROGRESS.md) for environment limits.
+The CLI suite covers rollback on simulated decline, resale, historical prices and a forced lock timeout. The HTTP tests also reject invalid page numbers, out-of-range seat counts and a seat from another screen. [EXPLAIN ANALYZE](tests/plans.sql) read 4 upcoming rows through show_period versus 10,004 rows in the table scan. [Playwright](frontend/tests/booking.spec.js) exercised mobile search, checkout, profile, cancellation and the admin dashboard on Chromium. The [progress log](PROGRESS.md) records earlier development milestones. The Docker checks linked above supersede its original local-only verification.
 
 ### DBMS interview questions
 
