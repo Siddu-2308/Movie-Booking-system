@@ -177,9 +177,32 @@ nav {
   color: var(--blue);
   font-weight: 500;
 }
+.catalogue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  column-gap: 28px;
+}
+.poster {
+  width: 104px;
+  flex: none;
+  border-radius: 5px;
+}
+.film-info {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.film-info .poster {
+  width: clamp(88px, 22vw, 146px);
+}
 .card span {
-  margin-left: auto;
-  white-space: nowrap;
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 0.9rem;
+}
+.card h2 {
+  margin-bottom: 4px;
 }
 .slot,
 .stub {
@@ -305,8 +328,11 @@ td {
   .card {
     gap: 12px;
   }
+  .poster {
+    width: 82px;
+  }
   .card span {
-    display: none;
+    margin-top: 6px;
   }
   .card h2 {
     font-size: 1.05rem;

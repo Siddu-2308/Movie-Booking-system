@@ -1,10 +1,10 @@
-# Reelhouse · Movie ticket booking
+# BookMovie · Movie ticket booking
 
 A cinema booking application with two interfaces to the same C++17 service. React renders the web experience, Crow handles HTTP and MySQL 8.4 InnoDB decides who gets the last seat. Payments and refunds are simulated in INR.
 
 [Try the browser demo](https://siddu-2308.github.io/Movie-Booking-system/). It uses sample data and keeps tickets in the current tab. Run the full app locally to test accounts, admin tools and concurrent bookings.
 
-![Reelhouse desktop catalogue](docs/screenshots/home.jpg)
+![BookMovie desktop catalogue](docs/screenshots/home.jpg)
 
 ## Start locally
 
@@ -14,7 +14,7 @@ On Ubuntu with Docker Engine and the Compose v2 plugin, run from the repository 
 docker compose up --build
 ```
 
-Open [Reelhouse](http://127.0.0.1:8080). First startup downloads dependencies, compiles Crow and initializes a dedicated MySQL volume. Only Nginx listens on a host port. The local stack does not alter a host MySQL installation.
+Open [BookMovie](http://127.0.0.1:8080). First startup downloads dependencies, compiles Crow and initializes a dedicated MySQL volume. Only Nginx listens on a host port. The local stack does not alter a host MySQL installation.
 
 | Local demo account | Password | Try |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ flowchart LR
 
 [Upgrade plan](WEB_UPGRADE_PLAN.md) · [Transaction design](docs/architecture.md) · [REST contract](docs/api.md) · [Deployment](docs/deployment.md)
 
-The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. Checkout computes the amount in MySQL, compares it with the displayed total and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. The sample catalogue lists six Hollywood films without posters. Venues, screening times and language options are examples. Admins can edit each synopsis under Movies → details.
+The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. Checkout computes the amount in MySQL, compares it with the displayed total and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. The sample catalogue lists six Hollywood films with [original film posters](docs/posters.md). Venues, screening times and language options are examples. Admins can edit each synopsis under Movies → details.
 
 ### ER diagram and schema
 

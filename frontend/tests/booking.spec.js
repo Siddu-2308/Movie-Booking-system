@@ -22,7 +22,13 @@ test("desktop checkout and admin reports, mobile catalogue", async ({
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await expect(page.locator(".card")).toHaveCount(6);
-  await expect(page.locator(".poster, .card img")).toHaveCount(0);
+  await expect(page.locator(".logo")).toHaveText("BookMovie");
+  await expect(page.locator(".card img")).toHaveCount(6);
+  await page
+    .locator(".card img")
+    .evaluateAll((images) =>
+      Promise.all(images.map((image) => image.decode())),
+    );
   await capture("home");
   await page.setViewportSize({ width: 390, height: 844 });
   await capture("mobile");

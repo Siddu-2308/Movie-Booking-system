@@ -1,6 +1,29 @@
 import React, { useState } from "react";
 import { money, day, unique, Select } from "./shared";
 
+import lifeofpiPoster from "./posters/life-of-pi.jpg";
+import inceptionPoster from "./posters/inception.jpg";
+import lalalandPoster from "./posters/la-la-land.png";
+import johnwickPoster from "./posters/john-wick.jpg";
+import toystoryPoster from "./posters/toy-story.jpg";
+import theconjuringPoster from "./posters/the-conjuring.jpg";
+
+// Match by title because movie IDs differ between databases.
+const posters = {
+  "Life of Pi": lifeofpiPoster,
+  Inception: inceptionPoster,
+  "La La Land": lalalandPoster,
+  "John Wick": johnwickPoster,
+  "Toy Story": toystoryPoster,
+  "The Conjuring": theconjuringPoster,
+};
+
+function Poster({ title }) {
+  const source = posters[title];
+  // The title is already visible beside the poster. New movies can have no image.
+  return source ? <img className="poster" src={source} alt="" /> : null;
+}
+
 function genres(movie) {
   return movie.genres.split(", ");
 }
@@ -43,23 +66,26 @@ export function Home({ movies, shows, query, city }) {
       {!results.length && (
         <p>No movies match your search. Try another city or filter.</p>
       )}
-      {results.map((movie) => {
-        const languages = screenings
-          .filter((show) => show.movie === movie.id)
-          .map((show) => show.language);
-        return (
-          <a key={movie.id} className="card" href={"#movie/" + movie.id}>
-            <div>
-              <h2>{movie.title}</h2>
-              <p>
-                {movie.genres} · {movie.minutes} min
-              </p>
-              <p>{unique(languages).join(", ")}</p>
-            </div>
-            <span>Showtimes →</span>
-          </a>
-        );
-      })}
+      <div className="catalogue">
+        {results.map((movie) => {
+          const languages = screenings
+            .filter((show) => show.movie === movie.id)
+            .map((show) => show.language);
+          return (
+            <a key={movie.id} className="card" href={"#movie/" + movie.id}>
+              <Poster title={movie.title} />
+              <div>
+                <h2>{movie.title}</h2>
+                <p>
+                  {movie.genres} · {movie.minutes} min
+                </p>
+                <p>{unique(languages).join(", ")}</p>
+                <span>Showtimes →</span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
     </main>
   );
 }
@@ -75,11 +101,16 @@ export function Details({ movie, shows, city }) {
 
   return (
     <>
-      <h1>{movie.title}</h1>
-      <p>
-        {movie.genres} · {movie.minutes} min
-      </p>
-      <p className="my-4 max-w-2xl">{movie.synopsis}</p>
+      <div className="film-info">
+        <Poster title={movie.title} />
+        <div>
+          <h1>{movie.title}</h1>
+          <p>
+            {movie.genres} · {movie.minutes} min
+          </p>
+          <p className="my-4 max-w-2xl">{movie.synopsis}</p>
+        </div>
+      </div>
       <h2>Choose a show</h2>
       <div className="flex flex-wrap gap-2 my-4">
         {dates.map((value) => (

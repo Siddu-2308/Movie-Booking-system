@@ -200,7 +200,7 @@ function App() {
               choose("");
             }}
           >
-            Reelhouse
+            BookMovie
           </a>
           <a className={"navlink " + (home ? "current" : "")} href="#movies">
             Movies
@@ -283,7 +283,7 @@ function App() {
           {toast}
         </div>
       )}
-      <footer className="wrap">Reelhouse · Simulated payments</footer>
+      <footer className="wrap">BookMovie · Simulated payments</footer>
     </>
   );
 }
