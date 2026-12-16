@@ -19,13 +19,13 @@ function Art({ movie, banner = false }) {
       style={
         i === 0 && banner
           ? {
-              backgroundImage: "url(/hero.webp)",
+              backgroundImage: "url(./hero.webp)",
               backgroundSize: "cover",
               backgroundPosition: "66% 32%",
             }
           : i >= 0
             ? {
-                backgroundImage: "url(/posters.webp)",
+                backgroundImage: "url(./posters.webp)",
                 backgroundSize: banner ? "auto max(260%, 200vw)" : "auto 200%",
                 backgroundPosition: banner
                   ? [(i % 3) * 50 + "%", i < 3 ? "12%" : "88%"].join(" ")

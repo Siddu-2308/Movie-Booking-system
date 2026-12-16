@@ -147,6 +147,11 @@ function App() {
   }, [page, data]);
   const login = () => open(true);
   async function logout() {
+    if (import.meta.env.VITE_DEMO === "1") {
+      sessionStorage.removeItem("reelhouse-tickets");
+      location.reload();
+      return;
+    }
     try {
       await api("logout", {});
       setUser(null);
@@ -194,7 +199,7 @@ function App() {
           </a>
           <button className="secondary" onClick={logout}>
             <LogOut />
-            Sign out
+            {import.meta.env.VITE_DEMO === "1" ? "Reset demo" : "Sign out"}
           </button>
         </div>
       );
@@ -256,6 +261,12 @@ function App() {
           )}
         </nav>
       </header>
+      {import.meta.env.VITE_DEMO === "1" && (
+        <div className="text-center py-2 bg-amber-200 text-black text-sm">
+          Interactive demo · Tickets stay in this tab · No real bookings or
+          payments
+        </div>
+      )}
       {!data ? (
         <main className="wrap py-12">
           <Loading error={error} />

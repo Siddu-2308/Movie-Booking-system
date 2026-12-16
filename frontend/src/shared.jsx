@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 
 export async function api(path, body) {
+  if (import.meta.env.VITE_DEMO === "1")
+    return (await import("./demo")).request(path, body);
   const res = await fetch(
     "/api/" + path,
     body === undefined
