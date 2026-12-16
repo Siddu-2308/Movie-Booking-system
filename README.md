@@ -1,154 +1,117 @@
-# BookMovie · Movie ticket booking
+<div align="center">
 
-A cinema booking application with two interfaces to the same C++17 service. React renders the web experience, Crow handles HTTP and MySQL 8.4 InnoDB decides who gets the last seat. Payments and refunds are simulated in INR.
+# BookMovie
 
-[Try the browser demo](https://siddu-2308.github.io/Movie-Booking-system/). It uses sample data and keeps tickets in the current tab. Run the full app locally to test accounts, admin tools and concurrent bookings.
+**Movie ticket booking with transactional seat allocation**
+
+C++17 · MySQL 8.4 · React · Crow · Docker
+
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=cplusplus&logoColor=white)](CMakeLists.txt)
+[![MySQL](https://img.shields.io/badge/MySQL-8.4-4479A1?style=flat-square&logo=mysql&logoColor=white)](database/schema.sql)
+[![React](https://img.shields.io/badge/React-Frontend-20232A?style=flat-square&logo=react&logoColor=61DAFB)](frontend/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](compose.yaml)
+
+[Browser demo](https://siddu-2308.github.io/Movie-Booking-system/) · [Run locally](#quick-start) · [Architecture](#architecture) · [API reference](docs/api.md)
+
+</div>
 
 ![BookMovie desktop catalogue](docs/screenshots/home.jpg)
 
-## Start locally
+## Overview
 
-On Ubuntu with Docker Engine and the Compose v2 plugin, run from the repository root.
+BookMovie lets customers browse screenings, select seats, book tickets and cancel upcoming bookings. An admin dashboard manages the catalogue, screenings and reports. The web API and CLI share a C++ booking service backed by MySQL InnoDB.
+
+Payments and refunds are simulated in INR. The [browser demo](https://siddu-2308.github.io/Movie-Booking-system/) uses sample data stored in the current tab. Run the full stack locally to exercise authentication, admin tools and concurrent bookings.
+
+## Features
+
+- **Catalogue** — Filter movies and shows by city, genre and language.
+- **Booking** — Select multiple seats, review prices and receive a digital ticket.
+- **Concurrency** — Lock inventory rows during checkout to prevent double booking.
+- **Accounts** — Customer registration, Argon2id password verification and web sessions.
+- **Cancellation** — Refund upcoming bookings and release seats while retaining ticket history.
+- **Admin** — Manage catalogue entries, schedules and seat prices, and review revenue and occupancy.
+- **CLI** — Access the shared booking service from the terminal.
+
+## Quick start
+
+Install Docker Engine and Docker Compose v2, then run from the repository root.
 
 ```bash
 docker compose up --build
 ```
 
-Open [BookMovie](http://127.0.0.1:8080). First startup downloads dependencies, compiles Crow and initializes a dedicated MySQL volume. Only Nginx listens on a host port. The local stack does not alter a host MySQL installation.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). The first build compiles the API and initializes a dedicated MySQL volume.
 
-| Local demo account | Password | Try |
-| --- | --- | --- |
-| customer@demo.test | CinemaDemo42! | Open My tickets, book another show or cancel a ticket |
-| admin@demo.test | CinemaDemo42! | Drill into a theatre chart, schedule a screening or review bookings |
+| Local demo account | Password |
+| --- | --- |
+| `customer@demo.test` | `CinemaDemo42!` |
+| `admin@demo.test` | `CinemaDemo42!` |
 
-These credentials are for disposable local demos only. New registrations always create customers. Demo shows run for seven days from initialization. After they expire, schedule new shows or start a fresh demo with a different Compose project name. Stop the old project first to free port 8080.
+These accounts are for disposable local demos. Seeded shows run for seven days after initialization. Schedule new shows as an admin when they expire.
 
 ```bash
 docker compose ps
 docker compose exec api tickets help
 docker compose exec api tickets browse
 docker compose down
-docker compose -p reelhouse-fresh up --build
 ```
 
-### Screenshots from Chromium
+## Screenshots
 
-| Seat selection | Admin analytics |
+| Seat selection | Admin dashboard |
 | --- | --- |
-| ![Screen and seat map](docs/screenshots/seats.jpg) | ![Dashboard](docs/screenshots/admin.jpg) |
+| ![Seat selection](docs/screenshots/seats.jpg) | ![Admin dashboard](docs/screenshots/admin.jpg) |
 
-[Mobile catalogue](docs/screenshots/mobile.jpg) · [Mobile seat map](docs/screenshots/mobile-seats.jpg) · [Digital ticket](docs/screenshots/ticket.jpg)
+[Mobile catalogue](docs/screenshots/mobile.jpg) · [Mobile seats](docs/screenshots/mobile-seats.jpg) · [Digital ticket](docs/screenshots/ticket.jpg)
 
-## Following a booking through the code
-
-1. [Catalogue.jsx](frontend/src/Catalogue.jsx) filters screenings by city and language, then lists matching movies. Selecting a show opens its seat map.
-2. [Booking.jsx](frontend/src/Booking.jsx) stores selected seat IDs and adds up the displayed prices in paise. Selecting a seat does not reserve it.
-3. [shared.jsx](frontend/src/shared.jsx) sends the show ID, seat IDs and expected total to the API. Only the static demo calls [demo.js](frontend/src/demo.js) instead.
-4. [service.cpp](src/service.cpp) locks inventory rows, checks availability and prices, then records the booking, tickets and simulated payment in one transaction. If two people request the same seat, only one can buy it.
-5. The browser opens the ticket on success. On a conflict it reloads the seat map so the customer can choose again.
-
-## How it works
+## Architecture
 
 ```mermaid
 flowchart LR
-  Browser[React + Tailwind] -->|same origin| N[Nginx]
-  N -->|JSON /api| C[Crow]
-  C --> A[Session and role lookup]
-  A --> S[C++ booking services]
-  CLI[CLI + Argon2id login] --> S
-  S --> T[RAII transaction + prepared statements]
-  T --> D[(MySQL InnoDB)]
-  C -->|catalogue and ticket reads| T
+  UI[React] --> N[Nginx]
+  N --> C[Crow API]
+  C --> S[C++ booking service]
+  CLI[CLI] --> S
+  S --> T[Transactions]
+  T --> DB[(MySQL InnoDB)]
 ```
 
-[Upgrade plan](WEB_UPGRADE_PLAN.md) · [Transaction design](docs/architecture.md) · [REST contract](docs/api.md) · [Deployment](docs/deployment.md)
+Checkout locks the requested inventory rows, checks availability and prices, and writes the booking, tickets, assignments and simulated payment in one transaction. A competing checkout receives a conflict if the seat has already sold. Cancellation releases active assignments and preserves the original ticket records.
 
-The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. Checkout computes the amount in MySQL, compares it with the displayed total and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. The sample catalogue lists six Hollywood films with [original film posters](docs/posters.md). Venues, screening times and language options are examples. Admins can edit each synopsis under Movies → details.
+Read the [transaction design](docs/architecture.md), [schema reference](docs/relational_schema.md), [normalization notes](docs/normalization.md) and [REST contract](docs/api.md).
 
-### ER diagram and schema
+## Project structure
 
-```mermaid
-erDiagram
-  USERS ||--o{ WEB_SESSIONS : authenticates
-  USERS ||--o{ BOOKINGS : makes
-  CITIES ||--o{ THEATRES : contains
-  THEATRES ||--o{ SCREENS : houses
-  SCREENS ||--o{ SEATS : contains
-  SCREENS ||--o{ SHOWS : hosts
-  MOVIES ||--o| MOVIE_DETAILS : describes
-  MOVIES ||--o{ MOVIE_LANGUAGES : offers
-  LANGUAGES ||--o{ MOVIE_LANGUAGES : labels
-  MOVIES ||--o{ MOVIE_GENRES : has
-  GENRES ||--o{ MOVIE_GENRES : classifies
-  MOVIE_LANGUAGES ||--o{ SHOWS : schedules
-  SHOWS ||--o{ SHOW_SEATS : prices
-  SEATS ||--o{ SHOW_SEATS : supplies
-  SHOWS ||--o{ BOOKINGS : receives
-  BOOKINGS ||--|{ BOOKING_SEATS : snapshots
-  SHOW_SEATS ||--o{ BOOKING_SEATS : sold
-  BOOKING_SEATS ||--o| ACTIVE_SEAT_ASSIGNMENTS : claims
-  BOOKINGS ||--|| PAYMENTS : captures
+```text
+├── src/                 # C++ service, database access, CLI and HTTP API
+├── frontend/            # React, Vite and browser tests
+├── database/            # Schema, migrations, seeds and reports
+├── tests/               # Integration tests and query plans
+├── docs/                # Architecture, API and deployment guides
+├── compose.yaml         # Local demo stack
+└── compose.production.yaml
 ```
 
-- [Base DDL](database/schema.sql) defines the original 16 tables, foreign keys, checks and immutability triggers. [Web migration](database/web.sql) adds session digests, expiry and optional movie details. See the [column reference](docs/relational_schema.md) and [normalization tradeoffs](docs/normalization.md).
-- [Reports](database/reports.sql) aggregate payments separately from inventory. Gross includes refunded sales. Net subtracts refunds. Occupancy divides active assignments by capacity across the selected screenings.
-- [CLI seed](database/seed.sql) preserves the original fixtures. [Development extension](database/demo.sql) adds screens, listings, accounts and paid seat assignments. [Practice queries](database/queries.sql) illustrate joins and grouping.
+## Testing
 
-## REST overview
-
-The [full API reference](docs/api.md) includes payloads, admin operations, response fields and error cases. Send JSON strings for IDs and amounts. All POSTs require `Content-Type: application/json` and `X-Reelhouse: 1`.
-
-| Method and path | Purpose |
-| --- | --- |
-| POST /api/register, /api/login, /api/logout | Start, rotate or revoke a session |
-| GET /api/me | Current profile |
-| GET /api/movies, /api/theatres, /api/shows | Upcoming catalogue and local showtimes |
-| GET /api/shows/{id}/seats | Live seat prices and availability |
-| GET or POST /api/bookings | Own tickets or atomic checkout |
-| POST /api/bookings/{id}/cancel | Owner or admin refund before showtime |
-| GET /api/admin/{table}, /api/admin/bookings | Catalogue tables or booking review |
-| POST /api/admin/{operation}, /api/admin/report | Catalogue management, scheduling, price changes and analytics |
-
-## Native Ubuntu build and tests
-
-Use Node 22.12+ and MySQL 8.4. Run as a regular user with ports 18080 and 15173 available. CMake fetches SHA-256-pinned Crow headers when BUILD_WEB is enabled. Python drives tests only.
+For the native build, install the dependencies in the [development guide](docs/deployment.md#existing-mysql-and-native-development). Configure the web target and run the integration suite.
 
 ```bash
-sudo apt update
-sudo apt install build-essential cmake libmysqlcppconn-dev libsodium-dev libasio-dev nlohmann-json3-dev mysql-server mysql-client tzdata python3
 cmake -S . -B build-web -DBUILD_WEB=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-web --parallel 2
-cd frontend
-npm ci
-npm run build
-npx playwright install --with-deps chromium
-cd ..
-BROWSER_TESTS=1 ctest --test-dir build-web -V
+ctest --test-dir build-web -V
 ```
 
-For CLI plus HTTP tests only, omit BROWSER_TESTS. For the original CLI suite alone run `./build-all.sh`. Set CAPTURE=1 to refresh screenshots. To run the browser test against the compiled dist instead of Vite, install nginx and set NGINX_BIN=/usr/sbin/nginx alongside BROWSER_TESTS=1.
+The integration harness checks booking and cancellation against a temporary MySQL instance. The HTTP race test sends competing requests for the same seat and verifies the resulting database state.
 
-To use a running MySQL instance, follow [native setup](docs/deployment.md#existing-mysql-and-native-development). For public HTTPS deployment use the **standalone production file** with fresh secrets and a separate volume. See [production instructions](docs/deployment.md#public-deployment).
+For browser tests, install frontend dependencies with `npm ci` in `frontend/`, install Chromium with `npx playwright install --with-deps chromium`, then run `BROWSER_TESTS=1 ctest --test-dir build-web -V` from the repository root.
 
-## Interview demo and verification
+## Documentation
 
-Run `ctest --test-dir build-web -V` to reproduce [the HTTP race](tests/http_test.py) after the [CLI suite](tests/check.py). The harness runs a temporary socket-only MySQL server, provisions a restricted service account and removes its temporary database on exit. Two independent cookie sessions read show 2 and synchronize at a barrier to buy A2. The winner varies. SQL assertions verify a single ticket, assignment and payment. A different customer cannot cancel the booking. The owner then cancels it and the test reads the seat and report again.
+- [API endpoints and examples](docs/api.md)
+- [Database schema](database/schema.sql) and [report queries](database/reports.sql)
+- [Deployment and operations](docs/deployment.md)
+- [Interview questions and résumé entry](docs/portfolio.md)
 
-| Observed state | A2 | Gross | Refunds | Net | Occupancy |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Before HTTP race, after CLI tests | Free | ₹200 | ₹0 | ₹200 | 25% |
-| One 201 and one 409 Seat unavailable | Sold | ₹400 | ₹0 | ₹400 | 50% |
-| Winner cancels | Free | ₹400 | ₹200 | ₹200 | 25% |
-
-The CLI suite covers rollback on simulated decline, resale, historical prices and a forced lock timeout. [EXPLAIN ANALYZE](tests/plans.sql) read 4 upcoming rows through show_period versus 10,004 rows in the table scan. [Playwright](frontend/tests/booking.spec.js) exercised mobile search, checkout, profile, cancellation and the admin dashboard on Chromium. See [verification notes](PROGRESS.md) for environment limits.
-
-### DBMS interview questions
-
-1. **Why lock unsold inventory?** There is always a show_seats row to lock. Under READ COMMITTED both buyers lock the same primary key and check the current assignment after waiting.
-2. **What makes multi-seat checkout atomic?** One connection writes every price snapshot, assignment and payment. Any exception before commit rolls back the whole transaction.
-3. **Why keep cancelled tickets?** A refund removes active assignments. The original ticket remains immutable and the physical seat can be resold.
-4. **Why can the CLI race a web browser safely?** Both call the same service and coordinate via InnoDB locks. The composite assignment primary key also rejects duplicate claims.
-5. **How do you prevent inflated revenue?** Join show-level payment totals with show-level occupancy after aggregating each independently.
-6. **What happens after a lost commit response?** Inspect history before retrying. Only deadlocks and lock timeouts trigger bounded automatic transaction retries.
-
-[32 additional interview questions and resume entry](docs/portfolio.md)
+For public deployment, follow the [production guide](docs/deployment.md#public-deployment) with a fresh volume, unique secrets and TLS. The demo configuration includes sample credentials.
