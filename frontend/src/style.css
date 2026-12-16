@@ -2,9 +2,17 @@
 
 /* Shared typography and form controls */
 :root {
-  --blue: #1957a6;
-  --line: #dce1e7;
-  color: #172638;
+  /* VS Code Dark+ inspired surfaces. Links need a lighter blue than buttons. */
+  color-scheme: dark;
+  --surface: #252526;
+  --control: #3c3c3c;
+  --line: #404044;
+  --muted: #bcbcc2;
+  --blue: #75beff;
+  --action: #0e639c;
+  --booked: #19191b;
+  background: #1e1e1e;
+  color: #e6e6e6;
   font:
     16px/1.5 system-ui,
     sans-serif;
@@ -34,7 +42,7 @@ p,
 small,
 footer,
 .demo {
-  color: #526174;
+  color: var(--muted);
   font-size: 0.9rem;
 }
 a,
@@ -49,11 +57,11 @@ button,
 select,
 input,
 .secondary {
-  border: 1px solid #b7c1cd;
+  border: 1px solid #727276;
   padding: 8px 12px;
   border-radius: 5px;
   max-width: 100%;
-  background: white;
+  background: var(--control);
 }
 button,
 select {
@@ -61,20 +69,36 @@ select {
 }
 button:hover,
 .secondary:hover {
-  background: #eff4fa;
+  background: #49494c;
 }
 .primary,
 .primary:hover,
 .picked,
 .picked:hover {
-  background: var(--blue);
+  background: var(--action);
   color: white;
-  border-color: var(--blue);
+  border-color: #3794ff;
+}
+.primary:hover,
+.picked:hover {
+  background: #1177bb;
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+input::placeholder {
+  color: var(--muted);
 }
 button:disabled {
+  border-color: var(--line);
+
   cursor: default;
-  color: #647182;
-  background: #e2e6ea;
+  color: #99999e;
+  background: var(--booked);
+}
+.seat:disabled {
+  text-decoration: line-through;
 }
 label {
   display: grid;
@@ -82,7 +106,13 @@ label {
   max-width: 100%;
 }
 [role="alert"] {
-  color: #ad261c;
+  color: #ff9892;
+}
+header,
+.panel,
+.stub {
+  background: var(--surface);
+  color: inherit;
 }
 .panel,
 .stub {
@@ -96,14 +126,15 @@ dialog {
   width: min(400px, 92%);
 }
 dialog::backdrop {
-  background: #17263866;
+  background: #0009;
 }
 .toast {
   position: fixed;
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: #172638;
+  background: var(--control);
+  border: 1px solid #727276;
   color: white;
   padding: 12px 18px;
   border-radius: 5px;
@@ -137,11 +168,11 @@ nav {
 }
 .logo {
   font-size: 1.3rem;
-  color: #172638;
+  color: #f5f5f5;
   font-weight: 700;
 }
 .navlink {
-  color: #344459;
+  color: #d4d4d4;
 }
 .current {
   color: var(--blue);
@@ -152,7 +183,7 @@ nav {
 }
 .demo {
   text-align: center;
-  background: #f3f6fa;
+  background: #202a34;
   padding: 7px;
 }
 .filters {
@@ -170,7 +201,7 @@ nav {
 .card:hover,
 .slot[href]:hover {
   text-decoration: none;
-  background: #f7f9fc;
+  background: #2a2d2e;
 }
 .card span,
 .slot[href] b {
@@ -222,7 +253,7 @@ footer {
   margin: 0 auto 24px;
   border-top: 4px solid #a8b4c3;
   width: 75%;
-  color: #526174;
+  color: var(--muted);
 }
 .seatrow,
 .legend {
@@ -251,14 +282,16 @@ footer {
   display: inline-block;
   width: 12px;
   height: 12px;
-  border: 1px solid #b7c1cd;
+  border: 1px solid #727276;
+  background: var(--control);
   margin-right: 5px;
 }
 .legend span:nth-child(2)::before {
-  background: var(--blue);
+  background: var(--action);
+  border-color: #3794ff;
 }
 .legend span:last-child::before {
-  background: #e2e6ea;
+  background: var(--booked);
 }
 .stub {
   margin-top: 16px;
@@ -288,7 +321,7 @@ td {
   text-align: left;
 }
 .bar div {
-  background: #eef1f5;
+  background: #202020;
 }
 .bar i {
   display: block;
