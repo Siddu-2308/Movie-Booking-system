@@ -12,15 +12,16 @@ namespace {
 Response reply(const Json &body, int status = 200, string cookie = "") {
     return {status, body.dump(), cookie};
 }
+
 Response error(int status, const string &message) { return reply({{"error", message}}, status); }
 
 Json records(const Rows &rows, const Row &keys) {
     Json result = Json::array();
     for (auto &row : rows) {
-        Json obj = Json::object();
+        Json record = Json::object();
         for (size_t i = 0; i < keys.size(); ++i)
-            obj[keys[i]] = row.at(i);
-        result.push_back(obj);
+            record[keys[i]] = row.at(i);
+        result.push_back(record);
     }
     return result;
 }
@@ -35,11 +36,12 @@ string field(const Json &body, const string &name) {
 
 string tokenFrom(const string &cookies) {
     std::istringstream stream(cookies);
+    const string prefix = "rh_session=";
     string part;
     while (std::getline(stream, part, ';')) {
         part.erase(0, part.find_first_not_of(" "));
-        if (part.rfind("rh_session=", 0) == 0 && part.size() == 75)
-            return part.substr(11);
+        if (part.rfind(prefix, 0) == 0 && part.size() == prefix.size() + 64)
+            return part.substr(prefix.size());
     }
     return "";
 }
@@ -52,21 +54,19 @@ string cookieFor(const string &token) {
            (local ? "" : "; Secure");
 }
 
-Response authenticate(DB &db, const string &path, const Json &body, const string &old) {
+Response authenticate(DB &db, const string &path, const Json &body, const string &previousToken) {
     auto email = field(body, "email"), password = field(body, "password");
     require(email.size() <= 254, "Invalid email");
-    if (path == "register")
-        execute(db, "register", {email}, password);
-    else
-        execute(db, "login", {email}, password);
+    execute(db, path, {email}, password);
     auto user = db.query("SELECT user_id,email,role FROM users WHERE email=? FOR SHARE", {email}).at(0);
+    // The browser receives the random token. MySQL stores only its SHA-256 digest.
     unsigned char bytes[32];
     char token[65];
     randombytes_buf(bytes, sizeof bytes);
     sodium_bin2hex(token, sizeof token, bytes, sizeof bytes);
     db.run("DELETE FROM web_sessions WHERE expires_at<=UTC_TIMESTAMP() LIMIT 100");
-    if (!old.empty())
-        db.run("DELETE FROM web_sessions WHERE digest=UNHEX(SHA2(?,256))", {old});
+    if (!previousToken.empty())
+        db.run("DELETE FROM web_sessions WHERE digest=UNHEX(SHA2(?,256))", {previousToken});
     db.run("INSERT INTO web_sessions VALUES(UNHEX(SHA2(?,256)),?,UTC_TIMESTAMP()+INTERVAL 8 HOUR)",
            {token, user[0]});
     return reply({{"email", user[1]}, {"role", user[2]}}, path == "register" ? 201 : 200,
@@ -117,6 +117,62 @@ Json tickets(DB &db, const string &owner) {
                     "email", "upcoming", "seats"});
 }
 
+Response checkout(DB &db, const Row &user, const Json &body) {
+    Row args{field(body, "show")};
+    auto seats = body.at("seats").get<Row>();
+    require(seats.size() <= 12, "Choose up to 12 seats");
+    args.insert(args.end(), seats.begin(), seats.end());
+    auto result = dispatch(db, user[0], user[1], "book", args).at(0);
+    // The payment is still uncommitted. Throwing here also releases every seat.
+    if (body.contains("total") && field(body, "total") != result[2])
+        throw std::runtime_error("Price changed");
+    return reply({{"id", result[1]}, {"amount", result[2]}}, 201);
+}
+
+Response adminRequest(DB &db, const Request &req, const Json &body, const Row &user) {
+    auto call = [&](const string &command, const Row &args) {
+        return dispatch(db, user[0], user[1], command, args);
+    };
+    auto command = req.path.substr(6);
+    if (!req.post) {
+        if (command == "bookings")
+            return reply(tickets(db, ""));
+        return reply(call("list", req.page.empty() ? Row{command} : Row{command, req.page}));
+    }
+    if (command == "report") {
+        auto from = field(body, "from"), until = field(body, "until");
+        static const std::regex date("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+        require(std::regex_match(from, date) && std::regex_match(until, date) && from < until,
+                "Invalid period");
+        return reply(
+            records(call(command, {field(body, "group"), from, until, "0"}),
+                    {"id", "sales", "gross", "refunds", "net", "occupied", "capacity", "percent"}));
+    }
+    if (command == "details") {
+        auto args = body.at("args").get<Row>();
+        require(args.size() == 3 && std::regex_match(args[0], std::regex("[1-9][0-9]{0,19}")) &&
+                    args[1].size() <= 512 && args[1].find_first_not_of(" \r\n\t") != string::npos &&
+                    std::regex_match(args[2], std::regex("[0-6]")),
+                "Expected movie ID, synopsis and artwork 0-6");
+        db.run(
+            R"(INSERT INTO movie_details(movie_id,synopsis,artwork) VALUES(?,?,NULLIF(?,'0')) AS incoming
+                  ON DUPLICATE KEY UPDATE synopsis=incoming.synopsis, artwork=incoming.artwork)",
+            args);
+        return reply(Rows{{"Updated"}});
+    }
+    static const std::set<string> actions = {"movie",        "city",     "theatre", "screen",  "seat",
+                                             "genre",        "language", "tag",     "version", "retire",
+                                             "delete-movie", "schedule", "price",   "cash"};
+    if (!actions.count(command))
+        return error(404, "Unknown operation");
+    auto args = body.at("args").get<Row>();
+    for (auto &arg : args)
+        require(!arg.empty() && arg.size() <= 255 && arg.find('\0') == string::npos &&
+                    arg.find_first_not_of(" \r\n\t") != string::npos,
+                "Invalid field");
+    return reply(call(command, args));
+}
+
 Response route(DB &db, const Request &req, const Json &body) {
     auto path = req.path;
     auto token = tokenFrom(req.cookie);
@@ -150,75 +206,32 @@ Response route(DB &db, const Request &req, const Json &body) {
             return reply({{"ok", true}}, 200, cookieFor(""));
         }
     }
+    // Read the current role on every protected request, including after a demotion.
     auto users = db.query(R"(SELECT u.user_id,u.role,u.email,u.created_at FROM web_sessions w
         JOIN users u USING(user_id) WHERE digest=UNHEX(SHA2(?,256)) AND expires_at>UTC_TIMESTAMP() FOR SHARE)",
                           {token});
     if (users.empty())
         return error(401, "Please sign in");
-    auto &u = users[0];
-    auto call = [&](string cmd, Row args) { return dispatch(db, u[0], u[1], cmd, args); };
+    const auto &user = users.front();
+
     if (!req.post && path == "me")
-        return reply({{"role", u[1]}, {"email", u[2]}, {"joined", u[3]}});
+        return reply({{"role", user[1]}, {"email", user[2]}, {"joined", user[3]}});
     if (path == "bookings") {
-        if (u[1] != "customer")
+        if (user[1] != "customer")
             return error(403, "Customer account required");
         if (!req.post)
-            return reply(tickets(db, u[0]));
-        Row args{field(body, "show")};
-        auto seats = body.at("seats").get<Row>();
-        require(seats.size() <= 12, "Choose up to 12 seats");
-        args.insert(args.end(), seats.begin(), seats.end());
-        auto result = call("book", args).at(0);
-        if (body.contains("total") && field(body, "total") != result[2])
-            throw std::runtime_error("Price changed");
-        return reply({{"id", result[1]}, {"amount", result[2]}}, 201);
+            return reply(tickets(db, user[0]));
+        return checkout(db, user, body);
     }
     if (req.post && std::regex_match(path, match, cancellation)) {
-        call("cancel", {match[1].str()});
+        dispatch(db, user[0], user[1], "cancel", {match[1].str()});
         return reply({{"status", "cancelled"}});
     }
     if (path.rfind("admin/", 0) != 0)
         return error(404, "Unknown endpoint");
-    if (u[1] != "admin")
+    if (user[1] != "admin")
         return error(403, "Admin required");
-    auto cmd = path.substr(6);
-    if (!req.post) {
-        if (cmd == "bookings")
-            return reply(tickets(db, ""));
-        return reply(call("list", req.page.empty() ? Row{cmd} : Row{cmd, req.page}));
-    }
-    if (cmd == "report") {
-        auto from = field(body, "from"), until = field(body, "until");
-        static const std::regex date("[0-9]{4}-[0-9]{2}-[0-9]{2}");
-        require(std::regex_match(from, date) && std::regex_match(until, date) && from < until,
-                "Invalid period");
-        return reply(
-            records(call(cmd, {field(body, "group"), from, until, "0"}),
-                    {"id", "sales", "gross", "refunds", "net", "occupied", "capacity", "percent"}));
-    }
-    if (cmd == "details") {
-        auto args = body.at("args").get<Row>();
-        require(args.size() == 3 && std::regex_match(args[0], std::regex("[1-9][0-9]{0,19}")) &&
-                    args[1].size() <= 512 && args[1].find_first_not_of(" \r\n\t") != string::npos &&
-                    std::regex_match(args[2], std::regex("[0-6]")),
-                "Expected movie ID, synopsis and artwork 0-6");
-        db.run(
-            R"(INSERT INTO movie_details(movie_id,synopsis,artwork) VALUES(?,?,NULLIF(?,'0')) AS incoming
-                  ON DUPLICATE KEY UPDATE synopsis=incoming.synopsis, artwork=incoming.artwork)",
-            args);
-        return reply(Rows{{"Updated"}});
-    }
-    static const std::set<string> actions = {"movie",        "city",     "theatre", "screen",  "seat",
-                                             "genre",        "language", "tag",     "version", "retire",
-                                             "delete-movie", "schedule", "price",   "cash"};
-    if (!actions.count(cmd))
-        return error(404, "Unknown operation");
-    auto args = body.at("args").get<Row>();
-    for (auto &arg : args)
-        require(!arg.empty() && arg.size() <= 255 && arg.find('\0') == string::npos &&
-                    arg.find_first_not_of(" \r\n\t") != string::npos,
-                "Invalid field");
-    return reply(call(cmd, args));
+    return adminRequest(db, req, body, user);
 }
 } // namespace
 

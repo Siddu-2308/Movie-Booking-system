@@ -12,57 +12,66 @@ const shows = data.shows.map((show) => {
   return { ...show, time: date + show.time.slice(10) };
 });
 
+// Keep cancelled tickets in history, but release their seats.
+function bookedSeatIds(tickets, showId) {
+  return tickets
+    .filter((ticket) => ticket.show === showId && ticket.status === "confirmed")
+    .flatMap((ticket) => ticket.ids);
+}
+
+function seatMap(tickets, showId) {
+  const sold = bookedSeatIds(tickets, showId);
+  return data["shows/" + showId + "/seats"].map((seat) =>
+    sold.includes(seat.id) ? { ...seat, state: "sold" } : seat,
+  );
+}
+
+function createTicket(tickets, body) {
+  const show = shows.find((item) => item.id === body.show);
+  const venue = data.theatres.find((theatre) => theatre.id === show.theatre);
+  const selected = seatMap(tickets, show.id).filter(
+    (seat) => body.seats.includes(seat.id) && seat.state === "free",
+  );
+  if (!selected.length || selected.length !== body.seats.length)
+    throw Error("Choose available seats");
+  return {
+    ...show,
+    id: String(tickets.length + 1),
+    show: show.id,
+    title: data.movies.find((movie) => movie.id === show.movie).title,
+    city: venue.city,
+    theatre: venue.name,
+    email: guest.email,
+    ids: body.seats,
+    seats: selected.map((seat) => seat.row + seat.number).join(", "),
+    amount: body.total,
+    status: "confirmed",
+    upcoming: "1",
+  };
+}
+
 // Mirror the customer API for GitHub Pages. No passwords or personal details are needed.
 export function request(path, body) {
   const tickets = JSON.parse(sessionStorage.getItem(key) || "[]");
   const save = () => sessionStorage.setItem(key, JSON.stringify(tickets));
-  // Keep cancelled tickets in history, but release their seats.
-  const bookedSeatIds = (id) =>
-    tickets
-      .filter((t) => t.show === id && t.status === "confirmed")
-      .flatMap((t) => t.ids);
   if (path === "me") return guest;
   if (path === "shows")
     return shows.map((show) => ({
       ...show,
-      free: String(+show.free - bookedSeatIds(show.id).length),
+      free: String(+show.free - bookedSeatIds(tickets, show.id).length),
     }));
   if (path === "movies" || path === "theatres") return data[path];
-  if (path.startsWith("shows/")) {
-    const sold = bookedSeatIds(path.split("/")[1]);
-    return data[path].map((x) =>
-      sold.includes(x.id) ? { ...x, state: "sold" } : x,
-    );
-  }
+  if (path.startsWith("shows/")) return seatMap(tickets, path.split("/")[1]);
   if (path === "bookings") {
     if (!body) return tickets;
-    const show = shows.find((x) => x.id === body.show);
-    const venue = data.theatres.find((x) => x.id === show.theatre);
-    const selected = request("shows/" + show.id + "/seats").filter(
-      (x) => body.seats.includes(x.id) && x.state === "free",
-    );
-    if (!selected.length || selected.length !== body.seats.length)
-      throw Error("Choose available seats");
-    const ticket = {
-      ...show,
-      id: String(tickets.length + 1),
-      show: show.id,
-      title: data.movies.find((m) => m.id === show.movie).title,
-      city: venue.city,
-      theatre: venue.name,
-      email: guest.email,
-      ids: body.seats,
-      seats: selected.map((x) => x.row + x.number).join(", "),
-      amount: body.total,
-      status: "confirmed",
-      upcoming: "1",
-    };
+    const ticket = createTicket(tickets, body);
     tickets.unshift(ticket);
     save();
     return ticket;
   }
   if (path.endsWith("/cancel")) {
-    tickets.find((t) => t.id === path.split("/")[1]).status = "cancelled";
+    tickets.find((ticket) => ticket.id === path.split("/")[1]).status =
+      "cancelled";
     save();
     return {};
   }

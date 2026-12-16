@@ -32,6 +32,10 @@ test("desktop checkout and admin reports, mobile catalogue", async ({
   await capture("home");
   await page.setViewportSize({ width: 390, height: 844 });
   await capture("mobile");
+  // Empty results should recover as soon as the search changes.
+  await page.getByPlaceholder("Search movies").fill("No such movie");
+  await expect(page.getByText(/No movies match/)).toBeVisible();
+  await expect(page.locator(".card")).toHaveCount(0);
   await page.getByPlaceholder("Search movies").fill("life of pi");
   await expect(page.locator(".card")).toHaveCount(1);
   await page.getByPlaceholder("Search movies").clear();
@@ -43,6 +47,14 @@ test("desktop checkout and admin reports, mobile catalogue", async ({
   await page.goBack();
   await page.locator(".card").first().click();
   await page.locator(".slot").first().click();
+  await page.getByRole("button", { name: /^A1 / }).click();
+  await page.getByRole("button", { name: /^A2 / }).click();
+  // Deselecting both seats must disable checkout and clear the old quote.
+  const checkout = page.getByRole("button", { name: /Sign in to book/ });
+  await page.getByRole("button", { name: /^A2 / }).click();
+  await page.getByRole("button", { name: /^A1 / }).click();
+  await expect(checkout).toBeDisabled();
+  await expect(checkout).toContainText("₹0");
   await page.getByRole("button", { name: /^A1 / }).click();
   await page.getByRole("button", { name: /^A2 / }).click();
   await capture("mobile-seats");

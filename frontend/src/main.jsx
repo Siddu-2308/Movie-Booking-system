@@ -7,16 +7,16 @@ import Admin from "./Admin";
 import "./style.css";
 
 function Auth({ close, done }) {
-  const [register, change] = useState(false),
-    [error, set] = useState(""),
-    [busy, lock] = useState(false);
+  const [register, setRegister] = useState(false),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
   const dialog = useRef();
   useEffect(() => {
     dialog.current.showModal();
   }, []);
   async function submit(e) {
     e.preventDefault();
-    lock(true);
+    setBusy(true);
     try {
       done(
         await api(
@@ -25,8 +25,8 @@ function Auth({ close, done }) {
         ),
       );
     } catch (e) {
-      set(e.message);
-      lock(false);
+      setError(e.message);
+      setBusy(false);
     }
   }
   return (
@@ -61,8 +61,8 @@ function Auth({ close, done }) {
           type="button"
           className="link"
           onClick={() => {
-            change(!register);
-            set("");
+            setRegister(!register);
+            setError("");
           }}
         >
           {register ? "Sign in instead" : "Create account"}
@@ -72,21 +72,32 @@ function Auth({ close, done }) {
   );
 }
 
+function attachShowDetails(movies, theatres, screenings) {
+  // Each show stores IDs. Look up the names once for the detail and booking pages.
+  const locations = new Map(theatres.map((t) => [t.id, t]));
+  const titles = new Map(movies.map((m) => [m.id, m.title]));
+  return screenings.map((screening) => ({
+    ...locations.get(screening.theatre),
+    ...screening,
+    title: titles.get(screening.movie),
+  }));
+}
+
 function App() {
-  const [hash, navigate] = useState(location.hash),
+  const [hash, setHash] = useState(location.hash),
     [user, setUser] = useState(null),
-    [auth, open] = useState(false),
-    [toast, say] = useState(""),
-    [query, search] = useState(""),
-    [city, choose] = useState(""),
+    [auth, setAuth] = useState(false),
+    [toast, setToast] = useState(""),
+    [query, setQuery] = useState(""),
+    [city, setCity] = useState(""),
     [revision, setRevision] = useState(0);
   // Hash links let the browser handle Back and Forward without a routing library.
   const [page, id] = hash.slice(1).split("/");
   const timer = useRef();
   function notify(text) {
-    say(text);
+    setToast(text);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => say(""), 4000);
+    timer.current = setTimeout(() => setToast(""), 4000);
   }
   function refresh() {
     setRevision((r) => r + 1);
@@ -97,21 +108,23 @@ function App() {
       .catch((e) => {
         if (e.status !== 401) notify(e.message);
       });
-    function expired() {
+    function onSessionExpired() {
       setUser(null);
-      open(true);
+      setAuth(true);
     }
-    function changed() {
-      navigate(location.hash);
+    function onHashChange() {
+      setHash(location.hash);
       window.scrollTo(0, 0);
+      // Going back after checkout or a refund should refresh seat counts.
       if (!location.hash || /^#(movies|movie\/|show\/)/.test(location.hash))
         refresh();
     }
-    addEventListener("expired", expired);
-    addEventListener("hashchange", changed);
+    addEventListener("expired", onSessionExpired);
+    addEventListener("hashchange", onHashChange);
     return () => {
-      removeEventListener("expired", expired);
-      removeEventListener("hashchange", changed);
+      clearTimeout(timer.current);
+      removeEventListener("expired", onSessionExpired);
+      removeEventListener("hashchange", onHashChange);
     };
   }, []);
   const { data, error } = useData(
@@ -119,19 +132,12 @@ function App() {
     [revision],
   );
   const [movies = [], theatres = [], screenings = []] = data || [];
-  // Each show stores IDs. Look up the names once for the detail and booking pages.
-  const locations = new Map(theatres.map((t) => [t.id, t]));
-  const titles = new Map(movies.map((m) => [m.id, m.title]));
-  const shows = screenings.map((screening) => ({
-    ...locations.get(screening.theatre),
-    ...screening,
-    title: titles.get(screening.movie),
-  }));
+  const shows = attachShowDetails(movies, theatres, screenings);
   const movie = movies.find((m) => m.id === id),
     show = shows.find((s) => s.id === id);
   const admin = user?.role === "admin";
   const home = !page || page === "movies";
-  const login = () => open(true);
+  const login = () => setAuth(true);
   async function logout() {
     if (import.meta.env.VITE_DEMO === "1") {
       sessionStorage.removeItem("reelhouse-tickets");
@@ -196,8 +202,8 @@ function App() {
             className="logo"
             href="#"
             onClick={() => {
-              search("");
-              choose("");
+              setQuery("");
+              setCity("");
             }}
           >
             BookMovie
@@ -215,7 +221,7 @@ function App() {
               value={query}
               placeholder="Search movies"
               onChange={(e) => {
-                search(e.target.value);
+                setQuery(e.target.value);
                 if (!home) location.hash = "";
               }}
             />
@@ -225,7 +231,7 @@ function App() {
               label="All cities"
               value={city}
               onChange={(v) => {
-                choose(v);
+                setCity(v);
                 if (!home && page !== "movie") location.hash = "";
               }}
               options={unique(theatres.map((t) => t.city))}
@@ -266,12 +272,12 @@ function App() {
       )}
       {auth && (
         <Auth
-          close={() => open(false)}
-          done={(u) => {
-            setUser(u);
-            open(false);
+          close={() => setAuth(false)}
+          done={(account) => {
+            setUser(account);
+            setAuth(false);
             notify("Signed in");
-            if (u.role === "admin") location.hash = "admin";
+            if (account.role === "admin") location.hash = "admin";
             api("me")
               .then(setUser)
               .catch(() => {});

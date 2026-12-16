@@ -34,6 +34,12 @@ cli('decline',a,1,3,4,error='declined')
 cli('book',a,1,1,3,error='unavailable')
 cli('book',a,1,3,3,error='Duplicate')
 assert sql('SELECT COUNT(*) FROM bookings')=='2'
+# Reject an overlap even when the start times differ. An identical-start test alone
+# could pass just because of the unique key on (screen_id, starts_at).
+overlap = sql("SELECT DATE_FORMAT(UTC_DATE()+INTERVAL 7 DAY,'%Y-%m-%d 18:30:00')")
+cli("schedule", admin, 1, 1, "ml", overlap, 150, error="overlap")
+assert sql("SELECT COUNT(*) FROM shows") == "4"
+
 gate=threading.Barrier(2)
 def race(user):
     gate.wait()

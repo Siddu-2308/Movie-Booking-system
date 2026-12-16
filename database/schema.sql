@@ -97,6 +97,7 @@ CREATE TABLE shows (
     FOREIGN KEY (screen_id) REFERENCES screens (screen_id)
 ) ENGINE=InnoDB;
 
+-- Each screening has its own price and inventory for the same physical seat.
 CREATE TABLE show_seats (
     show_id BIGINT UNSIGNED NOT NULL,
     seat_id BIGINT UNSIGNED NOT NULL,
@@ -121,6 +122,7 @@ CREATE TABLE bookings (
     FOREIGN KEY (show_id) REFERENCES shows (show_id)
 ) ENGINE=InnoDB;
 
+-- Snapshot the sale price so later repricing cannot change a receipt.
 CREATE TABLE booking_seats (
     booking_id BIGINT UNSIGNED NOT NULL,
     show_id BIGINT UNSIGNED NOT NULL,
@@ -153,7 +155,7 @@ CREATE TABLE payments (
 
 DELIMITER $$
 
--- A transaction that changes an inventory price can leave the inventory key intact.
+-- Two valid foreign keys alone cannot tell us whether the seat and show share a screen.
 CREATE TRIGGER show_seats_validate_insert BEFORE INSERT ON show_seats
 FOR EACH ROW
 BEGIN

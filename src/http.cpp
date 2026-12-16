@@ -11,6 +11,7 @@ int main() {
             bool post = req.method == crow::HTTPMethod::Post;
             const char *page = req.url_params.get("page");
             Response out;
+            // Apply the same body limit for direct clients and requests behind Nginx.
             if (req.body.size() > 16384)
                 out = {413, R"({"error":"Request too large"})", ""};
             else if (post && (req.get_header_value("Content-Type") != "application/json" ||

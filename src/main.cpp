@@ -28,10 +28,10 @@ Admins may cancel any upcoming booking. Admin commands take EMAIL immediately af
     if (cmd != "browse" && cmd != "seats") {
         require(!args.empty(), "Email required. See help.");
         if (isatty(STDIN_FILENO)) {
-            auto p = getpass("Password: ");
-            require(p, "Password required");
-            password = p;
-            sodium_memzero(p, password.size());
+            auto passwordBuffer = getpass("Password: ");
+            require(passwordBuffer, "Password required");
+            password = passwordBuffer;
+            sodium_memzero(passwordBuffer, password.size());
         } else
             std::getline(std::cin, password);
     }

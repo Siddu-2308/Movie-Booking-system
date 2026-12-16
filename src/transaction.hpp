@@ -4,17 +4,22 @@
 #include <sodium.h>
 #include <thread>
 
+// Retry the whole operation after rollback. Retrying just the failed statement
+// could reuse a seat or price check made before another transaction committed.
 template <class Work> auto transact(DB &db, Work work) {
     for (int attempt = 1;; ++attempt)
         try {
             Transaction tx(db);
-            auto rows = work();
+            auto result = work();
             tx.commit();
-            return rows;
+            return result;
         } catch (const sql::SQLException &e) {
-            if (attempt >= 3 || (e.getErrorCode() != 1213 && e.getErrorCode() != 1205))
+            const bool deadlock = e.getErrorCode() == 1213;
+            const bool lockTimeout = e.getErrorCode() == 1205;
+            if (attempt >= 3 || (!deadlock && !lockTimeout))
                 throw;
             std::cerr << "Retrying transaction\n";
+            // Stagger retries so competing requests are less likely to collide again.
             std::this_thread::sleep_for(std::chrono::milliseconds(25 + randombytes_uniform(75)));
         }
 }

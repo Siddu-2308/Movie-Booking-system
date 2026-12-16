@@ -8,19 +8,38 @@ INSERT INTO genres(genre_id,name) VALUES (4,'Romance'),(5,'Action'),(6,'Animatio
 INSERT INTO movie_genres VALUES (2,7),(3,4),(4,5),(5,6),(6,8);
 INSERT INTO movie_languages VALUES (3,'ta'),(4,'ml'),(5,'en'),(6,'ml');
 INSERT INTO screens(screen_id,theatre_id,name) VALUES (3,1,'Screen 2'),(4,2,'Screen 2');
-INSERT INTO seats(screen_id,row_label,seat_number)
-WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<60)
-SELECT screen_id,CHAR(65+FLOOR((n-1)/10)),1+MOD(n-1,10) FROM numbers CROSS JOIN screens WHERE screen_id IN (3,4);
-INSERT INTO shows(movie_id,language_code,screen_id,starts_at,ends_at)
-WITH slots AS (SELECT 0 n UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6),
-lineup AS (SELECT m.movie_id,ml.language_code,s.screen_id,m.runtime_minutes,
-  UTC_DATE()+INTERVAL (1+n) DAY+INTERVAL (4+3*MOD(m.movie_id+n,3)) HOUR AS start_time
-  FROM movies m JOIN movie_languages ml USING(movie_id) CROSS JOIN slots CROSS JOIN screens s
-  WHERE s.screen_id IN (3,4) AND m.movie_id<=6 AND MOD(m.movie_id+n+1,2)=s.screen_id-3
-    AND (m.movie_id<>1 OR ml.language_code='ml'))
-SELECT movie_id,language_code,screen_id,start_time,start_time+INTERVAL runtime_minutes MINUTE FROM lineup;
-INSERT INTO show_seats SELECT sh.show_id,s.seat_id,IF(s.row_label<'D',180,240)
-FROM shows sh JOIN seats s USING(screen_id) WHERE sh.screen_id IN (3,4);
+
+-- Build six rows of ten seats for each extra screen.
+INSERT INTO seats(screen_id, row_label, seat_number)
+WITH RECURSIVE numbers(n) AS (
+    SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 60
+)
+SELECT screen_id, CHAR(65 + FLOOR((n - 1) / 10)), 1 + MOD(n - 1, 10)
+FROM numbers CROSS JOIN screens
+WHERE screen_id IN (3, 4);
+
+-- Alternate screens by day and movie. Three-hour slots fit these six runtimes.
+INSERT INTO shows(movie_id, language_code, screen_id, starts_at, ends_at)
+WITH RECURSIVE days_ahead(n) AS (
+    SELECT 0 UNION ALL SELECT n + 1 FROM days_ahead WHERE n < 6
+), lineup AS (
+    SELECT m.movie_id, ml.language_code, s.screen_id, m.runtime_minutes,
+           UTC_DATE() + INTERVAL (1 + n) DAY
+                      + INTERVAL (4 + 3 * MOD(m.movie_id + n, 3)) HOUR AS start_time
+    FROM movies m JOIN movie_languages ml USING(movie_id)
+    CROSS JOIN days_ahead CROSS JOIN screens s
+    WHERE s.screen_id IN (3, 4) AND m.movie_id <= 6
+      AND MOD(m.movie_id + n + 1, 2) = s.screen_id - 3
+      AND (m.movie_id <> 1 OR ml.language_code = 'ml')
+)
+SELECT movie_id, language_code, screen_id, start_time, start_time + INTERVAL runtime_minutes MINUTE
+FROM lineup;
+
+INSERT INTO show_seats
+SELECT sh.show_id, s.seat_id, IF(s.row_label < 'D', 180, 240)
+FROM shows sh JOIN seats s USING(screen_id)
+WHERE sh.screen_id IN (3, 4);
+
 INSERT INTO users(email,password_hash,role) VALUES ('customer@demo.test','$argon2id$v=19$m=65536,t=2,p=1$6hSrFnssqMtdU2CzcONbjQ$YJvD06C/ClP1ikIn5AEi7c4rIcmcxN1Rqp6svljTVuQ','customer');
 INSERT INTO users(email,password_hash,role) VALUES ('admin@demo.test','$argon2id$v=19$m=65536,t=2,p=1$EDEEz56154PDN2HtqIwRVA$agtwJPFmMAhLvG2P14zi0RUcdvkqW38Lp/ODMpl0ctc','admin');
 

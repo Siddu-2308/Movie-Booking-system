@@ -6,7 +6,7 @@ export function Seats({ show, user, login, notify }) {
     [busy, setBusy] = useState(false);
   const { data, error } = useData(
     () => api("shows/" + show.id + "/seats"),
-    [version],
+    [show.id, version],
   );
   if (!data) return <Loading error={error} />;
   // Group once so the seat map and price list use the same rows.
@@ -21,7 +21,7 @@ export function Seats({ show, user, login, notify }) {
       row + " " + unique(seats.map((seat) => money(seat.price))).join("/"),
   );
   const selectedSeats = data.filter((seat) => selectedIds.includes(seat.id));
-  // Add prices in paise to avoid rounding errors. MySQL verifies the total at checkout.
+  // Add prices in paise to avoid rounding errors. The API compares this quote with the database total.
   const total =
     selectedSeats.reduce(
       (sum, seat) => sum + Math.round(+seat.price * 100),
@@ -118,32 +118,36 @@ export function Seats({ show, user, login, notify }) {
 }
 
 export function History({ admin = false, id, notify }) {
-  const [version, reload] = useState(0),
-    [query, set] = useState("");
+  const [version, setVersion] = useState(0),
+    [query, setQuery] = useState("");
   const { data, error } = useData(
     () => api(admin ? "admin/bookings" : "bookings"),
-    [version],
+    [admin, version],
   );
-  async function cancel(t) {
+  async function cancel(ticket) {
     if (
       !confirm(
-        "Cancel ticket #" + t.id + " and refund " + money(t.amount) + "?",
+        "Cancel ticket #" +
+          ticket.id +
+          " and refund " +
+          money(ticket.amount) +
+          "?",
       )
     )
       return;
     try {
-      await api("bookings/" + t.id + "/cancel", {});
+      await api("bookings/" + ticket.id + "/cancel", {});
       notify("Cancelled and refunded");
-      reload(version + 1);
+      setVersion(version + 1);
     } catch (e) {
       notify(e.message);
     }
   }
   if (!data) return <Loading error={error} />;
-  const items = data.filter(
-    (t) =>
-      (!id || t.id === id) &&
-      [t.title, t.email, t.id]
+  const matchingTickets = data.filter(
+    (ticket) =>
+      (!id || ticket.id === id) &&
+      [ticket.title, ticket.email, ticket.id]
         .join(" ")
         .toLowerCase()
         .includes(query.toLowerCase()),
@@ -156,41 +160,41 @@ export function History({ admin = false, id, notify }) {
           className="mt-4 w-full"
           placeholder="Search by email, movie or booking ID"
           value={query}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => setQuery(e.target.value)}
         />
       )}
-      {!items.length && <p>No bookings found.</p>}
-      {items.map((t) => (
-        <article className="panel stub" key={t.id}>
+      {!matchingTickets.length && <p>No bookings found.</p>}
+      {matchingTickets.map((ticket) => (
+        <article className="panel stub" key={ticket.id}>
           <div>
             <small>
-              {t.status === "cancelled"
+              {ticket.status === "cancelled"
                 ? "Refunded"
-                : +t.upcoming
+                : +ticket.upcoming
                   ? "Confirmed"
                   : "Past show"}{" "}
-              · #{t.id}
+              · #{ticket.id}
             </small>
-            <h3>{t.title}</h3>
+            <h3>{ticket.title}</h3>
             <p>
-              {t.theatre}, {t.city} · {t.screen}
+              {ticket.theatre}, {ticket.city} · {ticket.screen}
             </p>
             <p>
-              {day(t.time)} · {t.time.slice(11)} · {t.language}
+              {day(ticket.time)} · {ticket.time.slice(11)} · {ticket.language}
             </p>
-            <p>{t.email}</p>
+            <p>{ticket.email}</p>
           </div>
           <div>
             <h3>
-              {t.seats} · {money(t.amount)}
+              {ticket.seats} · {money(ticket.amount)}
             </h3>
             {!admin && !id && (
-              <a className="link" href={"#ticket/" + t.id}>
+              <a className="link" href={"#ticket/" + ticket.id}>
                 View ticket
               </a>
             )}
-            {t.status === "confirmed" && +t.upcoming === 1 && (
-              <button className="secondary mt-3" onClick={() => cancel(t)}>
+            {ticket.status === "confirmed" && +ticket.upcoming === 1 && (
+              <button className="secondary mt-3" onClick={() => cancel(ticket)}>
                 Cancel ticket
               </button>
             )}

@@ -1,7 +1,7 @@
 USE movie_ticket_booking;
 SET SESSION time_zone = '+00:00';
 
--- Workbench practice parameters. The C++ repository will bind prepared parameters.
+-- Workbench practice parameters. The C++ service binds values through prepared statements.
 SET @city_id = 1, @genre_id = 1, @language_code = 'ml', @show_id = 1, @user_id = 2;
 
 -- Join the screening to its location. EXISTS tests genre membership without extra result rows.

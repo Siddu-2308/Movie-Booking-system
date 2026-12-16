@@ -1,4 +1,5 @@
 USE movie_ticket_booking;
+-- Keep the token digest here. The raw session token travels in the browser cookie.
 CREATE TABLE IF NOT EXISTS web_sessions (
     digest BINARY(32) PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
