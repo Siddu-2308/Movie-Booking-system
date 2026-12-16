@@ -95,7 +95,9 @@ Read the [transaction design](docs/architecture.md), [schema reference](docs/rel
 
 ## Testing
 
-For the native build, install the dependencies in the [development guide](docs/deployment.md#existing-mysql-and-native-development). Configure the web target and run the integration suite.
+For a native Ubuntu build, install CMake, a C++ compiler, MySQL 8.4, the MySQL C++ connector, libsodium, Asio, nlohmann-json, Python 3 and Node 22.12+. See the [development guide](docs/deployment.md#existing-mysql-and-native-development) for database setup.
+
+Configure the web target and run the integration suite.
 
 ```bash
 cmake -S . -B build-web -DBUILD_WEB=ON -DCMAKE_BUILD_TYPE=Release
