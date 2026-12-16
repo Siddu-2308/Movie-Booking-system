@@ -31,10 +31,10 @@ test("desktop checkout and admin reports, mobile catalogue", async ({
   await page.getByLabel("All genres").selectOption("Romance");
   await expect(page.locator(".card")).toHaveCount(1);
   await page.getByLabel("All genres").selectOption("");
-  await click("More info");
+  await click("The Monsoon Map");
   await expect(page.getByText(/A lost map/)).toBeVisible();
   await page.goBack();
-  await click("Book tickets");
+  await page.locator(".card").first().click();
   await page.locator(".slot").first().click();
   await page.getByRole("button", { name: /^A1 / }).click();
   await page.getByRole("button", { name: /^A2 / }).click();

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 
 export async function api(path, body) {
+  // GitHub Pages has no API server. Only the demo build uses sample data.
   if (import.meta.env.VITE_DEMO === "1")
     return (await import("./demo")).request(path, body);
   const res = await fetch(
@@ -24,6 +25,7 @@ export async function api(path, body) {
 export function useData(load, deps) {
   const [state, set] = useState({});
   useEffect(() => {
+    // Ignore late responses when the user switches pages or filters.
     let current = true;
     set({});
     load()
@@ -45,10 +47,7 @@ export function Loading({ error }) {
       {error.message} <button onClick={() => location.reload()}>Retry</button>
     </div>
   ) : (
-    <div aria-label="Loading" className="animate-pulse grid gap-5">
-      <div className="h-60 bg-white/5 rounded-xl" />
-      <div className="h-28 bg-white/5 rounded-xl" />
-    </div>
+    <p>Loading…</p>
   );
 }
 export const money = (v) =>

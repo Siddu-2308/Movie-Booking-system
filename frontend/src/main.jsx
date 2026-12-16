@@ -2,20 +2,8 @@ import { Home, Details } from "./Catalogue";
 import { Seats, History } from "./Booking";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  Tickets,
-  MapPin,
-  Search,
-  UserRound,
-  ArrowLeft,
-  X,
-  Clapperboard,
-  LogOut,
-} from "lucide-react";
 import { api, useData, Loading, unique, Select } from "./shared";
 import Admin from "./Admin";
-import "@fontsource-variable/manrope";
-import "@fontsource/bebas-neue/latin-400.css";
 import "./style.css";
 
 function Auth({ close, done }) {
@@ -47,7 +35,7 @@ function Auth({ close, done }) {
         <div className="flex justify-between">
           <h2>{register ? "Create account" : "Sign in"}</h2>
           <button type="button" aria-label="Close" onClick={close}>
-            <X />
+            Close
           </button>
         </div>
         <label>
@@ -92,7 +80,8 @@ function App() {
     [query, search] = useState(""),
     [city, choose] = useState(""),
     [revision, setRevision] = useState(0);
-  const [page, id, about] = hash.slice(1).split("/");
+  // Hash links let the browser handle Back and Forward without a routing library.
+  const [page, id] = hash.slice(1).split("/");
   const timer = useRef();
   function notify(text) {
     say(text);
@@ -129,22 +118,19 @@ function App() {
     () => Promise.all(["movies", "theatres", "shows"].map((p) => api(p))),
     [revision],
   );
-  const [movies = [], theatres = [], raw = []] = data || [];
+  const [movies = [], theatres = [], screenings = []] = data || [];
+  // Each show stores IDs. Look up the names once for the detail and booking pages.
   const locations = new Map(theatres.map((t) => [t.id, t]));
   const titles = new Map(movies.map((m) => [m.id, m.title]));
-  const shows = raw.map((s) => ({
-    ...locations.get(s.theatre),
-    ...s,
-    title: titles.get(s.movie),
+  const shows = screenings.map((screening) => ({
+    ...locations.get(screening.theatre),
+    ...screening,
+    title: titles.get(screening.movie),
   }));
   const movie = movies.find((m) => m.id === id),
     show = shows.find((s) => s.id === id);
   const admin = user?.role === "admin";
   const home = !page || page === "movies";
-  useEffect(() => {
-    if (page === "movies" && data)
-      document.getElementById("movies")?.scrollIntoView();
-  }, [page, data]);
   const login = () => open(true);
   async function logout() {
     if (import.meta.env.VITE_DEMO === "1") {
@@ -165,11 +151,10 @@ function App() {
     if (page === "movie" && movie)
       return (
         <Details
-          key={id + city}
+          key={id + ":" + city}
           movie={movie}
           shows={shows}
           city={city}
-          about={about}
         />
       );
     if (page === "show" && show)
@@ -188,7 +173,6 @@ function App() {
     if (page === "profile")
       return (
         <div className="panel grid gap-5">
-          <UserRound />
           <h2>My profile</h2>
           <h3 className="break-all">{user.email}</h3>
           <p>
@@ -198,7 +182,6 @@ function App() {
             {admin ? "Dashboard" : "My tickets"}
           </a>
           <button className="secondary" onClick={logout}>
-            <LogOut />
             {import.meta.env.VITE_DEMO === "1" ? "Reset demo" : "Sign out"}
           </button>
         </div>
@@ -217,8 +200,7 @@ function App() {
               choose("");
             }}
           >
-            <Tickets />
-            reel<span>house</span>
+            Reelhouse
           </a>
           <a className={"navlink " + (home ? "current" : "")} href="#movies">
             Movies
@@ -227,8 +209,8 @@ function App() {
             {admin ? "Dashboard" : "My tickets"}
           </a>
           <label className="search">
-            <Search />
             <input
+              aria-label="Search movies"
               type="search"
               value={query}
               placeholder="Search movies"
@@ -239,7 +221,6 @@ function App() {
             />
           </label>
           <div className="city">
-            <MapPin />
             <Select
               label="All cities"
               value={city}
@@ -252,7 +233,7 @@ function App() {
           </div>
           {user ? (
             <a className="secondary" aria-label="My profile" href="#profile">
-              <UserRound />
+              Profile
             </a>
           ) : (
             <button className="primary" onClick={login}>
@@ -262,9 +243,8 @@ function App() {
         </nav>
       </header>
       {import.meta.env.VITE_DEMO === "1" && (
-        <div className="text-center py-2 bg-amber-200 text-black text-sm">
-          Interactive demo · Tickets stay in this tab · No real bookings or
-          payments
+        <div className="demo">
+          Demo only · Tickets stay in this tab. No real payments.
         </div>
       )}
       {!data ? (
@@ -279,7 +259,7 @@ function App() {
             className="back"
             href={page === "show" && show ? "#movie/" + show.movie : "#"}
           >
-            <ArrowLeft /> {page === "show" ? "Showtimes" : "Movies"}
+            ← {page === "show" ? "Showtimes" : "Movies"}
           </a>
           {content()}
         </main>
@@ -303,9 +283,7 @@ function App() {
           {toast}
         </div>
       )}
-      <footer className="wrap">
-        <Clapperboard /> Reelhouse · Simulated payments
-      </footer>
+      <footer className="wrap">Reelhouse · Simulated payments</footer>
     </>
   );
 }

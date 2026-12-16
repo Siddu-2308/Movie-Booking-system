@@ -1,75 +1,86 @@
 import React, { useState } from "react";
 import { api, useData, Loading, money, day, unique } from "./shared";
-export function Seats({ show: s, user, login, notify }) {
-  const [version, reload] = useState(0),
-    [selected, set] = useState([]),
-    [busy, lock] = useState(false);
+export function Seats({ show, user, login, notify }) {
+  const [version, setVersion] = useState(0),
+    [selectedIds, setSelectedIds] = useState([]),
+    [busy, setBusy] = useState(false);
   const { data, error } = useData(
-    () => api("shows/" + s.id + "/seats"),
+    () => api("shows/" + show.id + "/seats"),
     [version],
   );
   if (!data) return <Loading error={error} />;
-  const picks = data.filter((x) => selected.includes(x.id));
+  // Group once so the seat map and price list use the same rows.
+  const rows = new Map();
+  for (const seat of data) {
+    if (!rows.has(seat.row)) rows.set(seat.row, []);
+    rows.get(seat.row).push(seat);
+  }
+  const rowPrices = Array.from(
+    rows,
+    ([row, seats]) =>
+      row + " " + unique(seats.map((seat) => money(seat.price))).join("/"),
+  );
+  const selectedSeats = data.filter((seat) => selectedIds.includes(seat.id));
+  // Add prices in paise to avoid rounding errors. MySQL verifies the total at checkout.
   const total =
-    picks.reduce((sum, x) => sum + Math.round(+x.price * 100), 0) / 100;
-  function toggle(x) {
-    if (selected.includes(x.id)) set(selected.filter((id) => id !== x.id));
-    else if (selected.length < 12) set([...selected, x.id]);
+    selectedSeats.reduce(
+      (sum, seat) => sum + Math.round(+seat.price * 100),
+      0,
+    ) / 100;
+  function toggle(seat) {
+    if (selectedIds.includes(seat.id))
+      setSelectedIds(selectedIds.filter((id) => id !== seat.id));
+    else if (selectedIds.length < 12) setSelectedIds([...selectedIds, seat.id]);
     else notify("Choose up to 12 seats");
   }
   async function book() {
     if (!user) return login();
-    lock(true);
+    setBusy(true);
     try {
       const result = await api("bookings", {
-        show: s.id,
-        seats: selected,
+        show: show.id,
+        seats: selectedIds,
         total: total.toFixed(2),
       });
       location.hash = "ticket/" + result.id;
       notify("Booking confirmed");
     } catch (e) {
       notify(e.message);
-      set([]);
-      reload(version + 1);
-      lock(false);
+      setSelectedIds([]);
+      // Another customer may have bought a seat since the page loaded.
+      setVersion(version + 1);
+      setBusy(false);
     }
   }
   return (
     <>
-      <h2>{s.title}</h2>
+      <h2>{show.title}</h2>
       <p>
-        {s.name}, {s.city} · {s.screen} · {s.language} · {day(s.time)} at{" "}
-        {s.time.slice(11)}
+        {show.name}, {show.city} · {show.screen} · {show.language} ·{" "}
+        {day(show.time)} at {show.time.slice(11)}
       </p>
       <div className="panel text-center mt-7">
         <div className="screen">Screen this way</div>
         <div className="overflow-auto">
           <div className="w-max mx-auto">
-            {unique(data.map((x) => x.row)).map((row) => (
+            {Array.from(rows, ([row, seats]) => (
               <div className="seatrow" key={row}>
                 <span>{row}</span>
-                {data
-                  .filter((x) => x.row === row)
-                  .map((x, i, arr) => (
-                    <button
-                      key={x.id}
-                      className={
-                        "seat " + (selected.includes(x.id) ? "picked" : "")
-                      }
-                      style={{
-                        marginLeft:
-                          i === Math.floor(arr.length / 2) && i > 1 ? "3vw" : 0,
-                      }}
-                      disabled={busy || x.state === "sold"}
-                      aria-pressed={selected.includes(x.id)}
-                      aria-label={row + x.number + " " + money(x.price)}
-                      title={money(x.price)}
-                      onClick={() => toggle(x)}
-                    >
-                      {x.number}
-                    </button>
-                  ))}
+                {seats.map((seat) => (
+                  <button
+                    key={seat.id}
+                    className={
+                      "seat " + (selectedIds.includes(seat.id) ? "picked" : "")
+                    }
+                    disabled={busy || seat.state === "sold"}
+                    aria-pressed={selectedIds.includes(seat.id)}
+                    aria-label={row + seat.number + " " + money(seat.price)}
+                    title={money(seat.price)}
+                    onClick={() => toggle(seat)}
+                  >
+                    {seat.number}
+                  </button>
+                ))}
               </div>
             ))}
           </div>
@@ -79,28 +90,18 @@ export function Seats({ show: s, user, login, notify }) {
           <span>Selected</span>
           <span>Booked</span>
         </div>
-        <p>
-          {unique(data.map((x) => x.row))
-            .map(
-              (row) =>
-                row +
-                " " +
-                unique(
-                  data.filter((x) => x.row === row).map((x) => money(x.price)),
-                ).join("/"),
-            )
-            .join("  ·  ")}
-        </p>
+        <p>{rowPrices.join(" · ")}</p>
       </div>
       <div className="panel flex flex-wrap items-center justify-between gap-4 mt-4">
         <div>
           <h3>
-            {picks.map((x) => x.row + x.number).join(", ") || "Choose seats"}
+            {selectedSeats.map((seat) => seat.row + seat.number).join(", ") ||
+              "Choose seats"}
           </h3>
           <p>Simulated checkout · Full refund before showtime</p>
         </div>
         <button
-          disabled={busy || !selected.length || user?.role === "admin"}
+          disabled={busy || !selectedIds.length || user?.role === "admin"}
           className="primary"
           onClick={book}
         >

@@ -2,6 +2,8 @@
 
 A cinema booking application with two interfaces to the same C++17 service. React renders the web experience, Crow handles HTTP and MySQL 8.4 InnoDB decides who gets the last seat. Payments and refunds are simulated in INR.
 
+[Try the browser demo](https://siddu-2308.github.io/Movie-Booking-system/). It uses sample data and keeps tickets in the current tab. Run the full app locally to test accounts, admin tools and concurrent bookings.
+
 ![Reelhouse desktop catalogue](docs/screenshots/home.jpg)
 
 ## Start locally
@@ -37,6 +39,14 @@ docker compose -p reelhouse-fresh up --build
 
 [Mobile catalogue](docs/screenshots/mobile.jpg) · [Mobile seat map](docs/screenshots/mobile-seats.jpg) · [Digital ticket](docs/screenshots/ticket.jpg)
 
+## Following a booking through the code
+
+1. [Catalogue.jsx](frontend/src/Catalogue.jsx) filters screenings by city and language, then lists matching movies. Selecting a show opens its seat map.
+2. [Booking.jsx](frontend/src/Booking.jsx) stores selected seat IDs and adds up the displayed prices in paise. Selecting a seat does not reserve it.
+3. [shared.jsx](frontend/src/shared.jsx) sends the show ID, seat IDs and expected total to the API. Only the static demo calls [demo.js](frontend/src/demo.js) instead.
+4. [service.cpp](src/service.cpp) locks inventory rows, checks availability and prices, then records the booking, tickets and simulated payment in one transaction. If two people request the same seat, only one can buy it.
+5. The browser opens the ticket on success. On a conflict it reloads the seat map so the customer can choose again.
+
 ## How it works
 
 ```mermaid
@@ -53,7 +63,7 @@ flowchart LR
 
 [Upgrade plan](WEB_UPGRADE_PLAN.md) · [Transaction design](docs/architecture.md) · [REST contract](docs/api.md) · [Deployment](docs/deployment.md)
 
-The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. Checkout computes the amount in MySQL, compares it with the displayed total and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. Six fictional titles have original generated artwork. Admins can edit each synopsis and select one of the six bundled designs or a typographic poster under Movies → details.
+The browser filters current show data by movie, city, genre and language. Each selected seat has a show-specific price. Checkout computes the amount in MySQL, compares it with the displayed total and rolls back a stale quote. There are no seat holds. A competing sale triggers a conflict toast and a fresh seat map. Six fictional titles have original generated artwork. Admins can edit each synopsis and select one of the six bundled designs or a text-only listing under Movies → details.
 
 ### ER diagram and schema
 
