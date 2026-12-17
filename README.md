@@ -1,13 +1,32 @@
-# BookMovie · Movie ticket booking
+<div align="center">
 
-A cinema booking application with two interfaces to the same C++17 service. React renders the web experience, Crow handles HTTP and MySQL 8.4 InnoDB decides who gets the last seat. Payments and refunds are simulated in INR.
+# BookMovie
 
-[Try the browser demo](https://siddu-2308.github.io/Movie-Booking-system/). It uses sample data and keeps tickets in the current tab. Run the full app locally to test accounts, admin tools and concurrent bookings.
+**Movie ticket booking with transactional seat allocation**
+
+C++17 · MySQL 8.4 · React · Crow · Docker
+
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=cplusplus&logoColor=white)](CMakeLists.txt)
+[![MySQL](https://img.shields.io/badge/MySQL-8.4-4479A1?style=flat-square&logo=mysql&logoColor=white)](database/schema.sql)
+[![React](https://img.shields.io/badge/React-Frontend-20232A?style=flat-square&logo=react&logoColor=61DAFB)](frontend/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](compose.yaml)
+
+[Browser demo](https://siddu-2308.github.io/Movie-Booking-system/) · [Run locally](#start-locally) · [Architecture](#how-it-works) · [API reference](#http-api-reference)
+
+</div>
+
+![BookMovie desktop catalogue](docs/screenshots/home.jpg)
+
+## Overview
+
+BookMovie lets customers browse screenings, select seats, book tickets and cancel upcoming bookings. An admin dashboard manages the catalogue, screenings and reports. The web API and CLI share a C++ booking service backed by MySQL InnoDB.
+
+Payments and refunds are simulated in INR. The [browser demo](https://siddu-2308.github.io/Movie-Booking-system/) uses sample data stored in the current tab. Run the full stack locally to exercise authentication, admin tools and concurrent bookings.
 
 ## Contents
 
 - [Run locally](#start-locally) · [Native build and tests](#native-ubuntu-build-and-tests) · [Deployment](#deployment-and-operations)
-- [Code walkthrough](#bookmovie-code-walkthrough) · [Architecture and transactions](#architecture-and-transactions)
+- [Project structure](#project-structure) · [Code walkthrough](#bookmovie-code-walkthrough) · [Architecture and transactions](#architecture-and-transactions)
 - [ER diagram](#er-diagram-and-schema) · [Relational schema](#relational-schema) · [Normalization](#functional-dependencies-and-normalization)
 - [HTTP API reference](#http-api-reference)
 - [50 interview questions](#50-interview-questions) · [Portfolio and interview practice](#portfolio-and-interview-practice)
@@ -24,8 +43,6 @@ A cinema booking application with two interfaces to the same C++17 service. Reac
 | Browser | Searches, filters, selects seats, displays tickets and handles cancellation. | Chromium ran against both Vite and the production build served by a local Nginx process. |
 
 [Docker smoke tests](https://github.com/Siddu-2308/Movie-Booking-system/actions/runs/49807302567) built and started both configurations on isolated runners. The demo returned six movies and production returned zero. These checks cover startup and basic responses. Public HTTPS hosting of the full backend, real payment processing and production load testing are outside this verification.
-
-![BookMovie desktop catalogue](docs/screenshots/home.jpg)
 
 ## Start locally
 
@@ -59,6 +76,18 @@ docker compose -p reelhouse-fresh up --build
 | ![Screen and seat map](docs/screenshots/seats.jpg) | ![Dashboard](docs/screenshots/admin.jpg) |
 
 [Mobile catalogue](docs/screenshots/mobile.jpg) · [Mobile seat map](docs/screenshots/mobile-seats.jpg) · [Digital ticket](docs/screenshots/ticket.jpg)
+
+## Project structure
+
+```text
+├── src/                 # C++ service, database access, CLI and HTTP API
+├── frontend/            # React, Vite and browser tests
+├── database/            # Schema, migrations, seeds and reports
+├── tests/               # Integration tests, load tests and query plans
+├── docs/                # Screenshots used in this guide
+├── compose.yaml         # Local demo stack
+└── compose.production.yaml
+```
 
 ## Following a booking through the code
 
@@ -147,7 +176,9 @@ The [full API reference](#http-api-reference) includes payloads, admin operation
 
 ## Native Ubuntu build and tests
 
-Use Node 22.12+ and MySQL 8.4. Run as a regular user with ports 18080 and 15173 available. CMake fetches SHA-256-pinned Crow headers when BUILD_WEB is enabled. Python drives tests only.
+For a native Ubuntu build, install CMake, a C++ compiler, MySQL 8.4, the MySQL C++ connector, libsodium, Asio, nlohmann-json, Python 3 and Node 22.12+. See the [development guide](#existing-mysql-and-native-development) for database setup.
+
+Run as a regular user with ports 18080 and 15173 available. CMake fetches SHA-256-pinned Crow headers when BUILD_WEB is enabled. Python drives tests only.
 
 ```bash
 sudo apt update
@@ -162,7 +193,7 @@ cd ..
 BROWSER_TESTS=1 ctest --test-dir build-web -V
 ```
 
-For CLI plus HTTP tests only, omit BROWSER_TESTS. For the original CLI suite alone run `./build-all.sh`. Set CAPTURE=1 to refresh screenshots. To run the browser test against the compiled dist instead of Vite, install nginx and set NGINX_BIN=/usr/sbin/nginx alongside BROWSER_TESTS=1.
+To run the integration and algorithm tests without a browser, use `ctest --test-dir build-web -V`. For the original CLI suite alone run `./build-all.sh`. Set CAPTURE=1 to refresh screenshots. To run the browser test against the compiled dist instead of Vite, install nginx and set NGINX_BIN=/usr/sbin/nginx alongside BROWSER_TESTS=1.
 
 To use a running MySQL instance, follow [native setup](#existing-mysql-and-native-development). For public HTTPS deployment use the **standalone production file** with fresh secrets and a separate volume. See [production instructions](#public-deployment).
 
