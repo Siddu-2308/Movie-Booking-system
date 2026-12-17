@@ -2,6 +2,8 @@
 
 # BookMovie
 
+<img src="docs/bookmovie-banner.svg" alt="BookMovie cinema seating plan with two adjacent seats selected" width="100%">
+
 **Movie ticket booking with transactional seat allocation**
 
 C++17 · MySQL 8.4 · React · Crow · Docker
