@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS web_sessions (
     digest BINARY(32) PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
     expires_at DATETIME NOT NULL,
+    -- Login clears expired sessions in small batches. Index the deadline to skip live sessions.
     INDEX session_expiry (expires_at),
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

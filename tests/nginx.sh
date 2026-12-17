@@ -8,6 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
     echo "access_log off; client_body_temp_path $tmp/body; proxy_temp_path $tmp/proxy;"
     echo "fastcgi_temp_path $tmp/fastcgi; scgi_temp_path $tmp/scgi; uwsgi_temp_path $tmp/uwsgi;"
     echo "types { application/javascript js; text/css css; text/html html; image/webp webp; font/woff2 woff2; }"
+    # Only the paths and endpoints differ outside Compose. Exercise the real proxy rules.
     sed -e "s|/usr/share/nginx/html|$PWD/dist|" -e 's/listen 80;/listen 127.0.0.1:15173;/' \
         -e 's|http://api:8080|http://127.0.0.1:18080|g' nginx.conf
     echo "}"

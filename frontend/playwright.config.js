@@ -7,6 +7,7 @@ export default defineConfig({
     reducedMotion: "reduce",
   },
   webServer: {
+    // Run the same checkout flow against Vite locally or the compiled site behind Nginx in CI.
     command: process.env.NGINX_BIN
       ? "bash ../tests/nginx.sh"
       : "npm run dev -- --host 127.0.0.1 --port 15173 --strictPort",

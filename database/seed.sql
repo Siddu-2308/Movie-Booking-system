@@ -27,6 +27,7 @@ INSERT INTO languages (language_code, name) VALUES
 INSERT INTO movie_languages (movie_id, language_code) VALUES
     (1, 'ml'), (1, 'ta'), (2, 'en');
 
+-- Shows 1 and 3 share a screen. The tests sell the same chair at different showtimes.
 INSERT INTO shows (show_id, movie_id, language_code, screen_id, starts_at, ends_at) VALUES
     (1, 1, 'ml', 1, @first_start, @first_start + INTERVAL 127 MINUTE),
     (2, 1, 'ta', 2, @first_start, @first_start + INTERVAL 127 MINUTE),

@@ -93,6 +93,7 @@ CREATE TABLE shows (
     ends_at DATETIME(6) NOT NULL,
     CHECK (ends_at > starts_at),
     UNIQUE (screen_id, starts_at),
+    -- Check the pair so an admin can only schedule languages offered for this movie.
     FOREIGN KEY (movie_id, language_code) REFERENCES movie_languages (movie_id, language_code),
     FOREIGN KEY (screen_id) REFERENCES screens (screen_id)
 ) ENGINE=InnoDB;
@@ -129,6 +130,7 @@ CREATE TABLE booking_seats (
     seat_id BIGINT UNSIGNED NOT NULL,
     price_paid DECIMAL(10,2) NOT NULL CHECK (price_paid >= 0),
     PRIMARY KEY (booking_id, seat_id),
+    -- The live assignment below must point to the exact ticket, including its screening.
     UNIQUE (booking_id, show_id, seat_id),
     FOREIGN KEY (booking_id) REFERENCES bookings (booking_id),
     FOREIGN KEY (show_id, seat_id) REFERENCES show_seats (show_id, seat_id)

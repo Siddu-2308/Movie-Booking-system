@@ -16,6 +16,8 @@ export async function api(path, body) {
   );
   const data = await res.json().catch(() => ({ error: "Service unavailable" }));
   if (!res.ok) {
+    // A guest checking "me" and a failed sign-in both expect a 401. Only interrupt
+    // the page when an action that needed a session has lost it.
     if (res.status === 401 && path !== "me" && path !== "login")
       window.dispatchEvent(new Event("expired"));
     throw Object.assign(new Error(data.error), { status: res.status });
@@ -52,6 +54,7 @@ export function Loading({ error }) {
 }
 export const money = (v) =>
   "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+// Parse the cinema's date at local noon. UTC midnight can display as the previous day.
 export const day = (v) =>
   new Date(v.slice(0, 10) + "T12:00").toLocaleDateString("en-IN", {
     weekday: "short",

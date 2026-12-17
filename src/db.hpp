@@ -16,6 +16,7 @@ inline void require(bool ok, const string &message) {
 
 struct DB {
     std::unique_ptr<sql::Connection> conn;
+    bool reusable = true;
     DB();
     Rows query(const string &, const Row & = {});
     int run(const string &, const Row & = {});
@@ -43,7 +44,8 @@ struct Transaction {
             try {
                 db.conn->rollback();
             } catch (...) {
-                std::terminate();
+                // Preserve the original error and keep this transaction away from the next borrower.
+                db.reusable = false;
             }
         }
     }
@@ -56,6 +58,7 @@ struct Transaction {
             if (e.getErrorCode() == 1213 || e.getErrorCode() == 1205)
                 throw;
             // A lost commit acknowledgement does not tell us whether MySQL committed.
+            db.reusable = false;
             done = true;
             throw std::runtime_error("Commit uncertain. Check history before retrying.");
         }

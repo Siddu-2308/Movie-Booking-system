@@ -1,12 +1,15 @@
+# Each CMake build tree contains absolute paths specific to this checkout.
 /build/
 /build-*/
 /cmake-build-*/
 /.env
 /.env.*
+# Share the variable names while keeping local credentials private.
 !/.env.example
 /compile_commands.json
 
 node_modules/
 dist/
+/frontend/demo-dist/
 playwright-report/
 test-results/

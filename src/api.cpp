@@ -1,4 +1,7 @@
 #include "api.hpp"
+#include "pool.hpp"
+#include "traffic.hpp"
+#include "recommend.hpp"
 #include "service.hpp"
 #include "transaction.hpp"
 #include <nlohmann/json.hpp>
@@ -16,6 +19,7 @@ Response reply(const Json &body, int status = 200, string cookie = "") {
 Response error(int status, const string &message) { return reply({{"error", message}}, status); }
 
 Json records(const Rows &rows, const Row &keys) {
+    // Keep BIGINT IDs and DECIMAL prices as strings so the browser gets every digit.
     Json result = Json::array();
     for (auto &row : rows) {
         Json record = Json::object();
@@ -64,6 +68,7 @@ Response authenticate(DB &db, const string &path, const Json &body, const string
     char token[65];
     randombytes_buf(bytes, sizeof bytes);
     sodium_bin2hex(token, sizeof token, bytes, sizeof bytes);
+    // Limit cleanup to one batch so a backlog of expired sessions can't stall sign-in.
     db.run("DELETE FROM web_sessions WHERE expires_at<=UTC_TIMESTAMP() LIMIT 100");
     if (!previousToken.empty())
         db.run("DELETE FROM web_sessions WHERE digest=UNHEX(SHA2(?,256))", {previousToken});
@@ -74,6 +79,8 @@ Response authenticate(DB &db, const string &path, const Json &body, const string
 }
 
 Json catalogue(DB &db, const string &path) {
+    // All three lists start from upcoming screenings. A retired venue should disappear
+    // from the city filter along with its shows.
     string joins = R"( FROM shows sh JOIN movies m USING(movie_id) JOIN screens s USING(screen_id)
       JOIN theatres t USING(theatre_id) JOIN cities c USING(city_id)
       JOIN languages l USING(language_code)
@@ -91,10 +98,8 @@ Json catalogue(DB &db, const string &path) {
                        {"id", "name", "city", "address"});
     return records(db.query(R"(SELECT sh.show_id,m.movie_id,t.theatre_id,s.name,l.name,
        DATE_FORMAT(CONVERT_TZ(sh.starts_at,'+00:00',c.time_zone),'%Y-%m-%d %H:%i'),c.time_zone,
-       (SELECT COUNT(*) FROM show_seats i LEFT JOIN active_seat_assignments x USING(show_id,seat_id)
-        WHERE i.show_id=sh.show_id AND x.booking_id IS NULL),
-       (SELECT MIN(i.price) FROM show_seats i LEFT JOIN active_seat_assignments x USING(show_id,seat_id)
-        WHERE i.show_id=sh.show_id AND x.booking_id IS NULL))" +
+       (SELECT COUNT(*) FROM seat_status WHERE show_id=sh.show_id AND state='free'),
+       (SELECT MIN(price) FROM seat_status WHERE show_id=sh.show_id AND state='free'))" +
                             joins + " ORDER BY sh.starts_at,sh.show_id"),
                    {"id", "movie", "theatre", "screen", "language", "time", "zone", "free", "price"});
 }
@@ -117,13 +122,45 @@ Json tickets(DB &db, const string &owner) {
                     "email", "upcoming", "seats"});
 }
 
-Response checkout(DB &db, const Row &user, const Json &body) {
+Response checkout(DB &db, const Row &user, const Json &body, bool holding) {
     Row args{field(body, "show")};
     auto seats = body.at("seats").get<Row>();
     require(seats.size() <= 12, "Choose up to 12 seats");
     args.insert(args.end(), seats.begin(), seats.end());
-    auto result = dispatch(db, user[0], user[1], "book", args).at(0);
-    // The payment is still uncommitted. Throwing here also releases every seat.
+    if (holding) {
+        auto group = reserve(db, user[0], args).at(0);
+        group[1][10] = 'T';
+        return reply({{"hold", group[0]}, {"expires", group[1] + "Z"}}, 201);
+    }
+    const auto hold = body.contains("hold") ? field(body, "hold") : "";
+    const auto key = body.contains("key") ? field(body, "key") : "";
+    if (!key.empty()) {
+        require(std::regex_match(key, std::regex("[A-Za-z0-9_-]{1,80}")), "Invalid request key");
+        // An insert on a competing uncommitted key waits for the first transaction.
+        // Canonical seat order lets a retry submit the same selection in any order.
+        std::sort(seats.begin(), seats.end());
+        const auto quote = body.contains("total") ? field(body, "total") : "";
+        const auto payload = Json::array({args[0], seats, quote, hold}).dump();
+        db.run(R"(INSERT INTO checkout_requests(user_id,request_key,payload_hash)
+                  VALUES(?,?,UNHEX(SHA2(?,256))) ON DUPLICATE KEY UPDATE request_key=request_key)",
+               {user[0], key, payload});
+        auto previous =
+            db.query(R"(SELECT payload_hash=UNHEX(SHA2(?,256)),booking_id FROM checkout_requests
+                                    WHERE user_id=? AND request_key=? FOR UPDATE)",
+                     {payload, user[0], key})
+                .at(0);
+        require(previous[0] == "1", "Request key reused");
+        if (!previous[1].empty()) {
+            // Return the receipt before checking seats again. The first sale already took them.
+            auto amount = db.scalar("SELECT amount FROM payments WHERE booking_id=?", {previous[1]});
+            return reply({{"id", previous[1]}, {"amount", amount}}, 201);
+        }
+    }
+    auto result = book(db, user[0], args, false, hold).at(0);
+    if (!key.empty())
+        db.run("UPDATE checkout_requests SET booking_id=? WHERE user_id=? AND request_key=?",
+               {result[1], user[0], key});
+    // A stale quote rolls back the sale and restores any hold consumed by book().
     if (body.contains("total") && field(body, "total") != result[2])
         throw std::runtime_error("Price changed");
     return reply({{"id", result[1]}, {"amount", result[2]}}, 201);
@@ -173,6 +210,39 @@ Response adminRequest(DB &db, const Request &req, const Json &body, const Row &u
     return reply(call(command, args));
 }
 
+void validatePreferences(const string &show, const string &count, const string &budget) {
+    static const std::regex showFormat("[1-9][0-9]{0,19}"), countFormat("[1-9]|1[0-2]");
+    require(std::regex_match(show, showFormat) && std::regex_match(count, countFormat),
+            "Invalid show or group size");
+    std::stoull(show);
+    parseMoney(budget);
+}
+
+Response waitlist(DB &db, const string &user, const Request &req, const Json &body) {
+    if (!req.post) {
+        auto rows = db.query(R"(SELECT w.show_id,m.title,w.group_size,w.budget,w.notified_at IS NOT NULL
+            FROM waitlist w JOIN shows s USING(show_id) JOIN movies m USING(movie_id)
+            WHERE w.user_id=? AND s.starts_at>UTC_TIMESTAMP(6) ORDER BY s.starts_at,w.show_id)",
+                             {user});
+        return reply(records(rows, {"show", "title", "count", "budget", "ready"}));
+    }
+    const auto show = field(body, "show");
+    if (body.value("leave", false)) {
+        require(std::regex_match(show, std::regex("[1-9][0-9]{0,19}")), "Invalid show");
+        db.run("DELETE FROM waitlist WHERE user_id=? AND show_id=?", {user, show});
+        return reply({{"ok", true}});
+    }
+    const auto count = field(body, "count"), budget = field(body, "budget");
+    validatePreferences(show, count, budget);
+    db.scalar("SELECT show_id FROM shows WHERE show_id=? AND starts_at>UTC_TIMESTAMP(6) FOR SHARE",
+              {show});
+    // A match for the old budget or group size tells us nothing about the new request.
+    db.run(R"(INSERT INTO waitlist(user_id,show_id,group_size,budget) VALUES(?,?,?,?) AS incoming
+              ON DUPLICATE KEY UPDATE group_size=incoming.group_size,budget=incoming.budget,notified_at=NULL)",
+           {user, show, count, budget});
+    return reply({{"ok", true}});
+}
+
 Response route(DB &db, const Request &req, const Json &body) {
     auto path = req.path;
     auto token = tokenFrom(req.cookie);
@@ -181,11 +251,12 @@ Response route(DB &db, const Request &req, const Json &body) {
     static const std::regex cancellation("bookings/([1-9][0-9]{0,19})/cancel");
     const bool readOnly = path == "health" || path == "movies" || path == "theatres" ||
                           path == "shows" || path == "me" || std::regex_match(path, inventory);
-    const bool writeOnly = path == "register" || path == "login" || path == "logout" ||
-                           std::regex_match(path, cancellation);
+    const bool writeOnly = path == "holds/release" || path == "recommend" || path == "register" ||
+                           path == "login" || path == "logout" || std::regex_match(path, cancellation);
     if ((req.post && readOnly) || (!req.post && writeOnly))
         return error(405, "Method not allowed");
-    if (!readOnly && !writeOnly && path != "bookings" && path.rfind("admin/", 0) != 0)
+    if (!readOnly && !writeOnly && path != "waitlist" && path != "holds" && path != "bookings" &&
+        path.rfind("admin/", 0) != 0)
         return error(404, "Unknown endpoint");
     if (!req.post) {
         if (path == "health")
@@ -199,6 +270,13 @@ Response route(DB &db, const Request &req, const Json &body) {
             return reply(records(rows, {"id", "row", "number", "price", "state"}));
         }
     } else {
+        if (path == "recommend") {
+            auto show = field(body, "show"), count = field(body, "count");
+            auto budget = field(body, "budget");
+            validatePreferences(show, count, budget);
+            return reply(
+                {{"seats", recommend(seatMap(db, show, true), std::stoi(count), parseMoney(budget))}});
+        }
         if (path == "register" || path == "login")
             return authenticate(db, path, body, token);
         if (path == "logout") {
@@ -207,8 +285,11 @@ Response route(DB &db, const Request &req, const Json &body) {
         }
     }
     // Read the current role on every protected request, including after a demotion.
+    // Serialize hold creation by account so two tabs cannot each reserve a different group.
+    const string sessionLock = req.post && path == "holds" ? " FOR UPDATE" : " FOR SHARE";
     auto users = db.query(R"(SELECT u.user_id,u.role,u.email,u.created_at FROM web_sessions w
-        JOIN users u USING(user_id) WHERE digest=UNHEX(SHA2(?,256)) AND expires_at>UTC_TIMESTAMP() FOR SHARE)",
+        JOIN users u USING(user_id) WHERE digest=UNHEX(SHA2(?,256)) AND expires_at>UTC_TIMESTAMP())" +
+                              sessionLock,
                           {token});
     if (users.empty())
         return error(401, "Please sign in");
@@ -216,12 +297,30 @@ Response route(DB &db, const Request &req, const Json &body) {
 
     if (!req.post && path == "me")
         return reply({{"role", user[1]}, {"email", user[2]}, {"joined", user[3]}});
-    if (path == "bookings") {
+    if (path == "waitlist") {
+        if (user[1] != "customer")
+            return error(403, "Customer account required");
+        return waitlist(db, user[0], req, body);
+    }
+    if (path == "holds/release") {
+        db.run("DELETE FROM seat_holds WHERE user_id=? AND hold_token=?",
+               {user[0], field(body, "hold")});
+        return reply({{"ok", true}});
+    }
+    if (path == "holds" && !req.post) {
+        auto rows =
+            db.query(R"(SELECT show_id,seat_id,hold_token,expires_at,CEIL(TIMESTAMPDIFF(MICROSECOND,
+                UTC_TIMESTAMP(6),expires_at)/1000000) FROM seat_holds WHERE user_id=? AND expires_at>UTC_TIMESTAMP(6)
+                ORDER BY show_id,seat_id)",
+                     {user[0]});
+        return reply(records(rows, {"show", "seat", "hold", "expires", "seconds"}));
+    }
+    if (path == "bookings" || path == "holds") {
         if (user[1] != "customer")
             return error(403, "Customer account required");
         if (!req.post)
             return reply(tickets(db, user[0]));
-        return checkout(db, user, body);
+        return checkout(db, user, body, path == "holds");
     }
     if (req.post && std::regex_match(path, match, cancellation)) {
         dispatch(db, user[0], user[1], "cancel", {match[1].str()});
@@ -235,12 +334,31 @@ Response route(DB &db, const Request &req, const Json &body) {
 }
 } // namespace
 
-Response handle(const Request &req) try {
+Response handle(ConnectionPool &pool, const Request &req) try {
     auto body = req.post ? Json::parse(req.body) : Json::object();
     if (!body.is_object())
         return error(400, "Expected JSON object");
-    DB db;
-    return transact(db, [&] { return route(db, req, body); });
+    if (req.post && req.path == "bookings" && !req.requestKey.empty()) {
+        require(!body.contains("key") || body.at("key") == req.requestKey, "Conflicting request keys");
+        body["key"] = req.requestKey;
+    }
+    // Everyone sees the same titles and venues. Show prices and free counts can
+    // change on each checkout, so those reads always go to MySQL.
+    static CatalogueCache cache(2);
+    const bool cacheable = !req.post && (req.path == "movies" || req.path == "theatres");
+    size_t version = 0;
+    if (cacheable) {
+        if (auto hit = cache.get(req.path, version))
+            return {200, *hit, ""};
+    }
+    ConnectionPool::Lease lease(pool);
+    auto &db = lease.get();
+    Response result = transact(db, [&] { return route(db, req, body); });
+    if (cacheable && result.status == 200)
+        cache.put(req.path, result.body, version);
+    if (req.post && req.path.rfind("admin/", 0) == 0 && req.path != "admin/report")
+        cache.clear();
+    return result;
 } catch (const Json::exception &) {
     return error(400, "Invalid JSON or missing fields");
 } catch (const sql::SQLException &e) {
@@ -270,9 +388,10 @@ Response handle(const Request &req) try {
     if (msg == "Record unavailable")
         return error(404, msg);
     if (msg == "Seat unavailable" || msg == "Already cancelled" || msg == "Screen overlap" ||
-        msg == "Price changed")
+        msg == "Price changed" || msg == "Already holding seats" || msg == "Hold expired or invalid" ||
+        msg == "Request key reused")
         return error(409, msg);
-    if (msg.find("Commit uncertain") == 0)
+    if (msg == "Database busy" || msg.find("Commit uncertain") == 0)
         return error(503, msg);
     return error(400, msg);
 } catch (...) {

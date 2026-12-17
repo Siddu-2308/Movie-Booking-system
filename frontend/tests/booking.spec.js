@@ -6,6 +6,7 @@ test("desktop checkout and admin reports, mobile catalogue", async ({
   const capture = async (name) => {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForLoadState("networkidle");
+    // A wide seat map can scroll inside its panel. The whole page should still fit the phone.
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -102,4 +103,56 @@ test("desktop checkout and admin reports, mobile catalogue", async ({
     .fill("customer@demo.test");
   await expect(page.locator(".stub")).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+test("hold survives refresh and a lost checkout response replays the same sale", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Email").fill("customer@demo.test");
+  await page.getByLabel("Password").fill("CinemaDemo42!");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByLabel("My profile")).toBeVisible();
+  await page.goto("/#show/3");
+  await page.getByLabel("Group budget").fill("400");
+  await page.getByText("Suggest seats").click();
+  await expect(page.locator(".picked")).toHaveCount(2);
+  await page.getByText("Hold for 5 min").click();
+  await expect(page.getByText(/Held for/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Release hold")).toBeVisible();
+  await expect(page.locator(".picked")).toHaveCount(2);
+  let original;
+  await page.route(
+    "**/api/bookings",
+    async (route) => {
+      // Simulate losing the response after MySQL has committed.
+      const response = await route.fetch();
+      expect(response.status()).toBe(201);
+      original = await response.json();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await page.getByText(/Confirm booking/).click();
+  await expect(page.getByText(/Retry booking/)).toBeVisible();
+  await page.reload();
+  await page.getByText(/Retry booking/).click();
+  await expect(page.getByText("Your digital ticket")).toBeVisible();
+  // Any ticket page would pass the heading check. It has to be the sale we interrupted.
+  expect(page.url()).toContain("#ticket/" + original.id);
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByText("Cancel ticket").click();
+  await expect(page.getByText(/Refunded ·/)).toBeVisible();
+  await page.goto("/#show/3");
+  await page.getByLabel("Group budget").fill("400");
+  await page.getByText("Join waitlist").click();
+  await expect(page.getByText(/Watching for seats/)).toBeVisible();
+  await page.getByText("My tickets", { exact: true }).first().click();
+  await expect(page.getByText(/Matching seats were available/)).toBeVisible({
+    timeout: 15000,
+  });
+  await page.getByText("Dismiss").click();
+  await expect(page.getByText("Dismiss")).toHaveCount(0);
 });

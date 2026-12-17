@@ -21,6 +21,8 @@ function bookedSeatIds(tickets, showId) {
 
 function seatMap(tickets, showId) {
   const sold = bookedSeatIds(tickets, showId);
+  // Overlay this tab's sales on the fixture. Cancelling a demo ticket should leave
+  // seats that were already sold in demo.json alone.
   return data["shows/" + showId + "/seats"].map((seat) =>
     sold.includes(seat.id) ? { ...seat, state: "sold" } : seat,
   );

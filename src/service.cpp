@@ -27,8 +27,16 @@ static void requireUpcomingShow(DB &db, const string &show, bool exclusive = fal
               {show});
 }
 
-static Rows book(DB &db, const string &user, const Row &args, bool decline) {
-    string show = validatedId(args.at(0));
+Rows seatMap(DB &db, const string &show, bool byPosition) {
+    const string order = byPosition ? "row_label,seat_number" : "seat_id";
+    return db.query("SELECT seat_id,row_label,seat_number,price,state FROM seat_status "
+                    "JOIN seats USING(seat_id) WHERE show_id=? ORDER BY " +
+                        order,
+                    {validatedId(show)});
+}
+
+static std::set<unsigned long long> lockSeats(DB &db, const string &show, const Row &args,
+                                              const string &user, const string &hold) {
     // Sorting the IDs gives all buyers the same lock order, even for requests like B2, B1.
     std::set<unsigned long long> seats;
     for (size_t i = 1; i < args.size(); ++i)
@@ -48,9 +56,59 @@ static Rows book(DB &db, const string &user, const Row &args, bool decline) {
             "SELECT booking_id FROM active_seat_assignments WHERE show_id=? AND seat_id=? FOR UPDATE",
             key);
         require(assignments.empty(), "Seat unavailable");
+        // The worker may still be cleaning up expired rows. Only a live hold can block this sale.
+        auto owners = db.query("SELECT user_id,hold_token FROM seat_holds WHERE show_id=? AND seat_id=? "
+                               "AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE",
+                               key);
+        if (hold.empty())
+            require(owners.empty(), "Seat unavailable");
+        else
+            require(!owners.empty() && owners[0][0] == user && owners[0][1] == hold,
+                    "Hold expired or invalid");
     }
     // The show might have started while we waited for another transaction.
     requireUpcomingShow(db, show);
+    return seats;
+}
+
+Rows reserve(DB &db, const string &user, const Row &args) {
+    auto show = validatedId(args.at(0));
+    // The HTTP session lookup already holds the user row exclusively.
+    require(
+        db.query(
+              "SELECT 1 FROM seat_holds WHERE user_id=? AND show_id=? AND expires_at>UTC_TIMESTAMP(6)",
+              {user, show})
+            .empty(),
+        "Already holding seats");
+    const auto seats = lockSeats(db, show, args, user, "");
+    unsigned char bytes[16];
+    char token[33];
+    randombytes_buf(bytes, sizeof bytes);
+    sodium_bin2hex(token, sizeof token, bytes, sizeof bytes);
+    // Give the whole group one deadline so the first seat can't expire before the last.
+    auto expiry = db.scalar("SELECT UTC_TIMESTAMP(6) + INTERVAL 5 MINUTE");
+    for (auto seat : seats) {
+        const string id = std::to_string(seat);
+        db.run("DELETE FROM seat_holds WHERE show_id=? AND seat_id=? AND expires_at<=UTC_TIMESTAMP(6)",
+               {show, id});
+        db.run("INSERT INTO seat_holds(show_id,seat_id,user_id,hold_token,expires_at) VALUES(?,?,?,?,?)",
+               {show, id, user, token, expiry});
+    }
+    return {{token, expiry}};
+}
+
+Rows book(DB &db, const string &user, const Row &args, bool decline, const string &hold) {
+    string show = validatedId(args.at(0));
+    const auto seats = lockSeats(db, show, args, user, hold);
+    if (!hold.empty()) {
+        // Consume the whole group. A failed price check later restores it on rollback.
+        int removed = db.run("DELETE FROM seat_holds WHERE user_id=? AND show_id=? AND hold_token=? "
+                             "AND expires_at>UTC_TIMESTAMP(6)",
+                             {user, show, hold});
+        require(removed == int(seats.size()), "Hold expired or invalid");
+    }
+    // Remove the alert with the sale so a failed purchase keeps watching for seats.
+    db.run("DELETE FROM waitlist WHERE user_id=? AND show_id=?", {user, show});
     db.run("INSERT INTO bookings(user_id,show_id,status) VALUES(?,?,'confirmed')", {user, show});
     auto booking = db.scalar("SELECT LAST_INSERT_ID()");
     for (auto seat : seats) {
@@ -112,6 +170,7 @@ static Rows schedule(DB &db, const Row &arguments) {
         JOIN cities USING(city_id) WHERE screen_id=? AND theatres.is_active AND cities.is_active FOR SHARE)",
                           {screenId});
     auto start = db.scalar("SELECT CONVERT_TZ(?,?,'+00:00')", {localStart, zone});
+    // A clock change can skip a local time. Converting back catches a silently shifted show.
     require(!start.empty() &&
                 db.scalar("SELECT CONVERT_TZ(?, '+00:00',?)=CAST(? AS DATETIME) AND ?>UTC_TIMESTAMP(6)",
                           {start, zone, localStart, start}) == "1",
@@ -167,8 +226,8 @@ static Rows browse(DB &db, Row filters) {
     return db.query(
         R"(SELECT show_id,title,c.name,t.name,s.name,l.name,
             CONVERT_TZ(starts_at,'+00:00',c.time_zone),c.time_zone,
-            (SELECT MIN(price) FROM show_seats i LEFT JOIN active_seat_assignments x USING(show_id,seat_id)
-             WHERE i.show_id=sh.show_id AND x.booking_id IS NULL),capacity-occupied
+            (SELECT MIN(price) FROM seat_status WHERE show_id=sh.show_id AND state='free'),
+            (SELECT COUNT(*) FROM seat_status WHERE show_id=sh.show_id AND state='free')
             FROM shows sh JOIN movies m USING(movie_id) JOIN screens s USING(screen_id)
             JOIN theatres t USING(theatre_id) JOIN cities c USING(city_id)
             JOIN languages l USING(language_code) JOIN show_occupancy USING(show_id)
@@ -217,6 +276,9 @@ static Rows admin(DB &db, const string &command, const Row &arguments) {
             require(!db.scalar("SELECT CONVERT_TZ(UTC_TIMESTAMP(),'+00:00',?)", {arguments[2]}).empty(),
                     "Unknown time zone");
         db.run("INSERT INTO " + sql, arguments);
+        // A pooled connection may remember another request's generated ID.
+        if (command == "tag" || command == "version" || command == "language")
+            return {{"Added", "0"}};
         return {{"Added", db.scalar("SELECT LAST_INSERT_ID()")}};
     }
     if (command == "retire" && arguments.size() == 2 && tables.count(arguments[0])) {
@@ -236,9 +298,11 @@ static Rows admin(DB &db, const string &command, const Row &arguments) {
         db.run("DELETE FROM movies WHERE movie_id=?", arguments);
     } else if (command == "price" && arguments.size() == 3) {
         validatePrice(arguments[2]);
+        // Wait for in-flight checkouts and holds before deciding which prices can change.
         requireUpcomingShow(db, validatedId(arguments[0]), true);
         require(db.run(R"(UPDATE show_seats i LEFT JOIN active_seat_assignments x USING(show_id,seat_id)
-            SET i.price=? WHERE i.show_id=? AND i.seat_id=? AND x.booking_id IS NULL)",
+            LEFT JOIN seat_holds h ON h.show_id=i.show_id AND h.seat_id=i.seat_id AND h.expires_at>UTC_TIMESTAMP(6)
+            SET i.price=? WHERE i.show_id=? AND i.seat_id=? AND x.booking_id IS NULL AND h.user_id IS NULL)",
                        {arguments[2], arguments[0], validatedId(arguments[1])}) == 1,
                 "Unavailable or unchanged");
     } else
@@ -250,11 +314,7 @@ Rows execute(DB &db, const string &command, const Row &args, const string &passw
     if (command == "browse" && args.size() <= 3)
         return browse(db, args);
     if (command == "seats" && args.size() == 1)
-        return db.query(
-            R"(SELECT seat_id,row_label,seat_number,price,IF(booking_id IS NULL,'free','sold')
-            FROM show_seats JOIN seats USING(seat_id) LEFT JOIN active_seat_assignments USING(show_id,seat_id)
-            WHERE show_id=? ORDER BY seat_id)",
-            {validatedId(args[0])});
+        return seatMap(db, args[0]);
     auto email = args.at(0);
     Row arguments(args.begin() + 1, args.end());
     if (command == "register" && arguments.empty()) {

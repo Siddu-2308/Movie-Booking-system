@@ -20,7 +20,9 @@ DB::DB()
     conn->setSchema("movie_ticket_booking");
     // Each statement can see newly committed data. Checkout uses explicit row locks.
     conn->setTransactionIsolation(sql::TRANSACTION_READ_COMMITTED);
+    // The cinema's time zone matters at input and display. Every connection stores times in UTC.
     run("SET time_zone='+00:00'");
+    // Ticket history packs the whole seat list into one column. Avoid truncating large CLI orders.
     run("SET SESSION group_concat_max_len=65536");
     run("SET innodb_lock_wait_timeout=2");
 }

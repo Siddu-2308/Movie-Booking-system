@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { api, useData, Loading, money } from "./shared";
 
+// Admin rows arrive as arrays. Match the column order of each table in schema.sql.
 const sections = {
   Movies: {
     movies: "ID|Title|Minutes|Release|Active",
@@ -64,6 +65,8 @@ function Manage({ section, notify }) {
       args = Array.from(new FormData(form).values()).map((x) => x.trim());
     // The API still accepts an artwork index. The UI now picks posters by title.
     if (action === "details") args.push("0");
+    // Keep the time the operator typed. The service applies the cinema's time zone,
+    // which may differ from the one on the operator's laptop.
     if (action === "schedule") args[3] = args[3].replace("T", " ") + ":00";
     if (action === "retire" && section === "Movies") args.unshift("movie");
     if (

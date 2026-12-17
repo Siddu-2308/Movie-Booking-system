@@ -125,11 +125,16 @@ export function Details({ movie, shows, city }) {
         ))}
       </div>
       {!today.length && <p>No shows in this city.</p>}
+      {/* A full show still needs a link so customers can join the waitlist or reopen a hold. */}
       {today.map((show) => (
         <a
           key={show.id}
           className="slot"
-          href={Number(show.free) ? "#show/" + show.id : undefined}
+          href={
+            Number(show.free) || import.meta.env.VITE_DEMO !== "1"
+              ? "#show/" + show.id
+              : undefined
+          }
         >
           <div>
             <h3>
@@ -146,7 +151,9 @@ export function Details({ movie, shows, city }) {
             <p>
               {Number(show.free)
                 ? money(show.price) + " · " + show.free + " left"
-                : "Sold out"}
+                : import.meta.env.VITE_DEMO === "1"
+                  ? "Sold out"
+                  : "No free seats · Join waitlist"}
             </p>
           </div>
         </a>

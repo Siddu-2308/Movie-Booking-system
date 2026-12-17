@@ -40,6 +40,7 @@ overlap = sql("SELECT DATE_FORMAT(UTC_DATE()+INTERVAL 7 DAY,'%Y-%m-%d 18:30:00')
 cli("schedule", admin, 1, 1, "ml", overlap, 150, error="overlap")
 assert sql("SELECT COUNT(*) FROM shows") == "4"
 
+# Either buyer can win. Use the winning process to decide whose history and refund to check.
 gate=threading.Barrier(2)
 def race(user):
     gate.wait()
@@ -61,6 +62,8 @@ cli('price',admin,1,3,300)
 assert '3@250.00' in cli('history',owner)
 assert '550.00' in cli('book',other,1,4,3)
 assert sql('SELECT COUNT(*) FROM payments WHERE refunded_at IS NOT NULL')=='2'
+# Hold the row for three seconds against a two-second lock timeout. Wait for evidence
+# of the lock so the booking cannot slip through before the other process starts.
 with sp.Popen(mysql+["BEGIN; SELECT price FROM show_seats WHERE show_id=2 AND seat_id=5 FOR UPDATE; SELECT SLEEP(3); ROLLBACK"],stdout=sp.PIPE) as lock:
     for _ in range(100):
         if sql("SELECT COUNT(*) FROM performance_schema.data_locks WHERE OBJECT_NAME='show_seats' AND LOCK_TYPE='RECORD'")!='0':

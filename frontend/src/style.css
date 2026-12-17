@@ -92,7 +92,6 @@ input::placeholder {
 }
 button:disabled {
   border-color: var(--line);
-
   cursor: default;
   color: #99999e;
   background: var(--booked);
@@ -210,6 +209,7 @@ nav {
 }
 .catalogue {
   display: grid;
+  /* Let a single card shrink below 390px once the page margins take up part of the screen. */
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
   column-gap: 28px;
 }
@@ -255,6 +255,7 @@ footer {
   width: 75%;
   color: var(--muted);
 }
+/* Keep each physical row on one line. The map can scroll sideways on narrow screens. */
 .seatrow,
 .legend {
   display: flex;

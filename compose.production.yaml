@@ -1,3 +1,4 @@
+# Give production its own Compose project so the demo's data volume stays separate.
 name: reelhouse-production
 services:
   db:
@@ -10,9 +11,11 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
     volumes:
       - data:/var/lib/mysql
+      # Only install the schema, views and grants. The demo fixtures include public logins.
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./database/reports.sql:/docker-entrypoint-initdb.d/02-reports.sql:ro
       - ./database/web.sql:/docker-entrypoint-initdb.d/03-web.sql:ro
+      - ./database/checkout.sql:/docker-entrypoint-initdb.d/05-extra-checkout.sql:ro
       - ./database/grants.sql:/docker-entrypoint-initdb.d/06-grants.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -utickets movie_ticket_booking -e 'SELECT 1 FROM web_sessions LIMIT 1'"]
@@ -23,6 +26,7 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      BOOKMOVIE_TRUST_PROXY: "1"
       TICKET_DB_URL: tcp://db:3306
       TICKET_DB_USER: tickets
       TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
@@ -38,6 +42,7 @@ services:
   frontend:
     build: ./frontend
     restart: unless-stopped
+    # The host's HTTPS proxy connects here over loopback.
     ports:
       - "127.0.0.1:8080:80"
     depends_on:

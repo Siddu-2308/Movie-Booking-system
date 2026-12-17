@@ -154,6 +154,7 @@ function App() {
     }
   }
   function content() {
+    // A new city can have different screening dates. Remount to select its first date.
     if (page === "movie" && movie)
       return (
         <Details
@@ -163,6 +164,7 @@ function App() {
           city={city}
         />
       );
+    // A seat ID can appear in several shows. Start a fresh selection for each screening.
     if (page === "show" && show)
       return <Seats key={id} {...{ show, user, notify, login }} />;
     if (page === "movie" || page === "show")

@@ -16,7 +16,8 @@ template <class Work> auto transact(DB &db, Work work) {
         } catch (const sql::SQLException &e) {
             const bool deadlock = e.getErrorCode() == 1213;
             const bool lockTimeout = e.getErrorCode() == 1205;
-            if (attempt >= 3 || (!deadlock && !lockTimeout))
+            // Even a lock timeout is unsafe to retry if the guard couldn't finish the rollback.
+            if (!db.reusable || attempt >= 3 || (!deadlock && !lockTimeout))
                 throw;
             std::cerr << "Retrying transaction\n";
             // Stagger retries so competing requests are less likely to collide again.

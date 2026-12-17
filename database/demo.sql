@@ -53,6 +53,8 @@ FROM shows sh JOIN seats s USING(screen_id)
 WHERE sh.screen_id IN (3,4) AND s.seat_number=1 AND s.row_label IN ('B','C','E')
 ORDER BY sh.show_id,s.row_label;
 
+-- Match each show's three bookings back to rows B, C and E in the insertion order above.
+-- Earlier sample sales can change the actual booking IDs.
 INSERT INTO booking_seats(booking_id,show_id,seat_id,price_paid)
 SELECT b.booking_id,b.show_id,i.seat_id,i.price
 FROM (

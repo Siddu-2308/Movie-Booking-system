@@ -22,13 +22,11 @@ WHERE c.city_id = @city_id AND sh.language_code = @language_code
   )
 ORDER BY sh.starts_at, sh.show_id;
 
--- A left join preserves available seats because they lack a matching assignment.
+-- An unsold seat can still be on hold. Use the same expiry check as the live seat map.
 SELECT s.seat_id, s.row_label, s.seat_number, ss.price,
-       a.booking_id IS NULL AS is_available
-FROM show_seats AS ss
+       ss.state = 'free' AS is_available
+FROM seat_status AS ss
 JOIN seats AS s ON s.seat_id = ss.seat_id
-LEFT JOIN active_seat_assignments AS a
-    ON a.show_id = ss.show_id AND a.seat_id = ss.seat_id
 WHERE ss.show_id = @show_id
 ORDER BY s.row_label, s.seat_number;
 

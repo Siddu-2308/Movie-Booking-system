@@ -12,11 +12,13 @@ FROM bookings b JOIN payments p USING(booking_id)
 GROUP BY b.show_id;
 
 -- COUNT(*) includes free seats. COUNT(a.booking_id) skips unmatched rows.
+-- A hold blocks checkout temporarily. Occupancy changes only on a sale or cancellation.
 CREATE VIEW show_occupancy AS
 SELECT i.show_id, COUNT(*) AS capacity, COUNT(a.booking_id) AS occupied
 FROM show_seats i LEFT JOIN active_seat_assignments a USING(show_id,seat_id)
 GROUP BY i.show_id;
 
+-- Keep shows with zero sales in the denominator when reporting a theatre's occupancy.
 CREATE VIEW show_summary AS
 SELECT sh.show_id, sc.theatre_id, sh.starts_at,
        COALESCE(r.sales,0) AS sales, COALESCE(r.gross,0) AS gross,

@@ -1,3 +1,4 @@
+# The API build needs only CMake and the C++ sources. Local tools can be hundreds of MB.
 **
 !CMakeLists.txt
 !src/

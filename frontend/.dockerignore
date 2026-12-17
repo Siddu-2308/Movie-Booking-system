@@ -1,5 +1,7 @@
+# npm ci installs native dependencies for the image's platform. Host binaries may be incompatible.
 node_modules
 dist
+demo-dist
 .env*
 test-results
 playwright-report

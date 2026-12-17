@@ -1,3 +1,5 @@
+-- Give the optimizer a reason to use show_period. All 10,000 added rows fall
+-- outside the upcoming-show query, so both plans should return the same four shows.
 SET SESSION cte_max_recursion_depth=10001;
 INSERT INTO shows(movie_id,screen_id,language_code,starts_at,ends_at)
 WITH RECURSIVE series(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM series WHERE n<10000)

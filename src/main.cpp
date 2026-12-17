@@ -27,6 +27,7 @@ Admins may cancel any upcoming booking. Admin commands take EMAIL immediately af
     string password;
     if (cmd != "browse" && cmd != "seats") {
         require(!args.empty(), "Email required. See help.");
+        // Keep passwords out of shell history and process listings. Tests pipe one line to stdin.
         if (isatty(STDIN_FILENO)) {
             auto passwordBuffer = getpass("Password: ");
             require(passwordBuffer, "Password required");
@@ -37,6 +38,7 @@ Admins may cancel any upcoming booking. Admin commands take EMAIL immediately af
     }
     DB db;
     auto rows = transact(db, [&] { return execute(db, cmd, args, password); });
+    // Print only after commit. A retry can produce a different booking ID.
     for (auto &row : rows) {
         for (size_t i = 0; i < row.size(); ++i)
             std::cout << (i ? "\t" : "") << row[i];
